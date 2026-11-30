@@ -255,7 +255,11 @@
         },
         "dayOfMonth": {
           "type": "integer",
-          "description": "Day of every month (1-31) when this task runs."
+          "description": "Start day of every month (1-31) when this task runs."
+        },
+        "endDayOfMonth": {
+          "type": "integer",
+          "description": "Optional end day of every month (1-31) for recurring date ranges."
         },
         "startTime": {
           "type": "string",

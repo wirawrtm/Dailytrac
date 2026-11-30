@@ -8,7 +8,8 @@ import {
   Circle, 
   Trash2, 
   Edit3, 
-  Clock
+  Clock,
+  Repeat
 } from 'lucide-react';
 import { TaskEvent } from '../types';
 import { COLOR_THEMES } from '../utils/themeStyles';
@@ -55,12 +56,18 @@ export const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({
             <X className="w-4 h-4" />
           </button>
 
-          {/* Department Tag */}
-          <div className="flex items-center gap-1.5 mb-2">
+          {/* Department & Recurring Tags */}
+          <div className="flex items-center flex-wrap gap-1.5 mb-2">
             <span className={`inline-flex items-center gap-1 text-[10.5px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full ${theme.badgeBg} ${theme.badgeText}`}>
               <Building2 className="w-3 h-3" />
               <span>{departmentName}</span>
             </span>
+            {event.isRecurring && (
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0369a1]">
+                <Repeat className="w-3 h-3 stroke-[2.4]" />
+                <span>Task Rutin Bulanan</span>
+              </span>
+            )}
           </div>
 
           {/* Task Name */}

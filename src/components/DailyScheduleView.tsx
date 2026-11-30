@@ -16,7 +16,8 @@ import {
   Briefcase,
   Clock,
   Check,
-  MapPin
+  MapPin,
+  Repeat
 } from 'lucide-react';
 import { TaskEvent, ViewMode, DepartmentItem } from '../types';
 import { DEFAULT_DEPARTMENTS, getEventOutline } from '../data/initialData';
@@ -348,11 +349,19 @@ export const DailyScheduleView: React.FC<DailyScheduleViewProps> = ({
                       {titleText.slice(0, 2).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1 pt-1 sm:pt-0">
-                      {isMultiDay && (
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <span className="text-[10px] font-mono uppercase bg-white/25 px-2.5 py-0.5 rounded-full font-bold text-white">
-                            {event.date} → {dueDate}
-                          </span>
+                      {(isMultiDay || event.isRecurring) && (
+                        <div className="flex items-center flex-wrap gap-1.5 mb-1">
+                          {event.isRecurring && (
+                            <span className="inline-flex items-center gap-1 text-[10px] uppercase bg-white/25 px-2 py-0.5 rounded-full font-bold text-white">
+                              <Repeat className="w-2.5 h-2.5 stroke-[2.5]" />
+                              <span>Rutin</span>
+                            </span>
+                          )}
+                          {isMultiDay && (
+                            <span className="text-[10px] font-mono uppercase bg-white/25 px-2.5 py-0.5 rounded-full font-bold text-white">
+                              {event.date} → {dueDate}
+                            </span>
+                          )}
                         </div>
                       )}
                       <h4 className="text-sm sm:text-base font-bold text-white break-words whitespace-normal leading-snug tracking-tight">

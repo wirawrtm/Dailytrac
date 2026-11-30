@@ -157,8 +157,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'workspaceId', 'title', 'outline', 'department', 'description',
-          'dayOfMonth', 'startTime', 'endTime', 'startHour', 'durationHours',
-          'colorTheme', 'isActive', 'lastGeneratedMonth', 'createdAt', 'updatedAt'
+          'dayOfMonth', 'endDayOfMonth', 'startTime', 'endTime', 'startHour',
+          'durationHours', 'colorTheme', 'isActive', 'lastGeneratedMonth',
+          'createdAt', 'updatedAt'
         ])
         && data.id is string
         && data.id == recurringId
@@ -177,6 +178,7 @@ service cloud.firestore {
         && data.dayOfMonth is int
         && data.dayOfMonth >= 1
         && data.dayOfMonth <= 31
+        && (!('endDayOfMonth' in data) || (data.endDayOfMonth is int && data.endDayOfMonth >= 1 && data.endDayOfMonth <= 31))
         && data.startTime is string
         && data.startTime.size() >= 1
         && data.startTime.size() <= 20
@@ -330,8 +332,9 @@ service cloud.firestore {
             // Action 3: Edit recurring task template fields
             incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'outline', 'department', 'description', 'dayOfMonth',
-              'startTime', 'endTime', 'startHour', 'durationHours',
-              'colorTheme', 'isActive', 'lastGeneratedMonth', 'updatedAt'
+              'endDayOfMonth', 'startTime', 'endTime', 'startHour',
+              'durationHours', 'colorTheme', 'isActive', 'lastGeneratedMonth',
+              'updatedAt'
             ])
           );
 

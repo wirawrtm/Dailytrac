@@ -44,6 +44,8 @@ export interface TaskEvent {
   location?: string;
   subtasks?: Subtask[];
   meetingLink?: string;
+  isRecurring?: boolean;
+  recurringTemplateId?: string;
 }
 
 export type FilterState = Record<string, boolean>;
@@ -65,6 +67,7 @@ export interface RecurringTaskTemplate {
   department: string;
   description?: string;
   dayOfMonth: number; // 1..31
+  endDayOfMonth?: number; // 1..31 (optional for date range)
   startTime: string; // "09:00"
   endTime: string; // "10:00"
   startHour: number;

@@ -11,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   where,
   writeBatch,
   Unsubscribe,
@@ -753,10 +754,122 @@ export function buildRecurringTaskDateISO(yearMonth: string, dayOfMonth: number)
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
 }
 
+export function buildRecurringTaskEndDateISO(
+  yearMonth: string,
+  dayOfMonth: number,
+  endDayOfMonth?: number
+): string | undefined {
+  if (!endDayOfMonth || endDayOfMonth === dayOfMonth) return undefined;
+  const safeStart = Math.max(1, Math.min(31, Math.round(Number(dayOfMonth) || 1)));
+  const safeEnd = Math.max(1, Math.min(31, Math.round(Number(endDayOfMonth) || 1)));
+  if (safeEnd === safeStart) return undefined;
+
+  if (safeEnd > safeStart) {
+    return buildRecurringTaskDateISO(yearMonth, safeEnd);
+  }
+
+  // Wrap into next month if endDay < startDay (e.g., tgl 28 -> tgl 3)
+  const match = /^(\d{4})-(\d{2})$/.exec(String(yearMonth || '').trim());
+  const now = new Date();
+  const year = match ? Number(match[1]) : now.getFullYear();
+  const monthIndex = match ? Number(match[2]) - 1 : now.getMonth();
+  const nextDate = new Date(year, monthIndex + 1, 1);
+  const nextYm = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`;
+  return buildRecurringTaskDateISO(nextYm, safeEnd);
+}
+
 export function buildRecurringDeterministicTaskId(recurringId: string, yearMonth: string): string {
   const safeRecId = sanitizeFirestoreId(recurringId, 'rec');
   const safeYm = sanitizeFirestoreId(yearMonth, 'ym');
   return sanitizeFirestoreId(`rec-${safeRecId}-${safeYm}`, 'rec');
+}
+
+export function expandRecurringTasksForMonths(
+  templates: RecurringTaskTemplate[],
+  existingEvents: TaskEvent[],
+  yearMonths: string[],
+  dismissedIds?: Set<string>
+): TaskEvent[] {
+  if (templates.length === 0) return existingEvents;
+
+  const uniqueMonths = Array.from(
+    new Set(yearMonths.filter((ym) => /^\d{4}-\d{2}$/.test(ym)))
+  );
+  if (uniqueMonths.length === 0) return existingEvents;
+
+  // Map deterministic IDs back to their template so already-materialized tasks get the recurring badge
+  const templateByDeterministicId = new Map<string, RecurringTaskTemplate>();
+  for (const ym of uniqueMonths) {
+    for (const tmpl of templates) {
+      templateByDeterministicId.set(
+        buildRecurringDeterministicTaskId(tmpl.id, ym),
+        tmpl
+      );
+    }
+  }
+
+  const existingIdSet = new Set<string>();
+  const annotatedExisting = existingEvents.map((ev) => {
+    existingIdSet.add(ev.id);
+    const matchedTmpl = templateByDeterministicId.get(ev.id);
+    if (matchedTmpl) {
+      return {
+        ...ev,
+        isRecurring: true,
+        recurringTemplateId: matchedTmpl.id,
+      };
+    }
+    if (ev.id.startsWith('rec-')) {
+      return { ...ev, isRecurring: true };
+    }
+    return ev;
+  });
+
+  const projected: TaskEvent[] = [];
+  for (const ym of uniqueMonths) {
+    for (const tmpl of templates) {
+      if (!tmpl.isActive) continue;
+      const taskId = buildRecurringDeterministicTaskId(tmpl.id, ym);
+      if (existingIdSet.has(taskId) || dismissedIds?.has(taskId)) continue;
+
+      const scheduledDate = buildRecurringTaskDateISO(ym, tmpl.dayOfMonth);
+      const scheduledDueDate = buildRecurringTaskEndDateISO(
+        ym,
+        tmpl.dayOfMonth,
+        tmpl.endDayOfMonth
+      );
+      const rangeText =
+        tmpl.endDayOfMonth && tmpl.endDayOfMonth !== tmpl.dayOfMonth
+          ? `tanggal ${tmpl.dayOfMonth} - ${tmpl.endDayOfMonth}`
+          : `tanggal ${tmpl.dayOfMonth}`;
+
+      projected.push({
+        id: taskId,
+        title: tmpl.title,
+        outline: tmpl.outline,
+        department: tmpl.department,
+        subtitle: tmpl.department,
+        description: tmpl.description
+          ? `${tmpl.description}\n\n[Task Rutin Setiap ${rangeText}]`
+          : `Task rutin bulanan setiap ${rangeText}.`,
+        date: scheduledDate,
+        dueDate: scheduledDueDate,
+        startTime: tmpl.startTime,
+        endTime: tmpl.endTime,
+        startHour: tmpl.startHour,
+        durationHours: tmpl.durationHours,
+        category: 'meetings',
+        colorTheme: tmpl.colorTheme,
+        attendees: [],
+        status: 'pending',
+        isRecurring: true,
+        recurringTemplateId: tmpl.id,
+      });
+    }
+  }
+
+  if (projected.length === 0) return annotatedExisting;
+  return deduplicateTasks([...annotatedExisting, ...projected]);
 }
 
 function buildRecurringTaskPayload(
@@ -777,6 +890,12 @@ function buildRecurringTaskPayload(
       (safeOutline === 'Improvement' ? 'purple' : safeOutline === 'Buy' ? 'peach' : 'cyan');
 
   const safeDay = Math.max(1, Math.min(31, Math.round(Number(template.dayOfMonth) || 1)));
+  const rawEndDay =
+    typeof template.endDayOfMonth === 'number' && Number.isFinite(template.endDayOfMonth)
+      ? Math.max(1, Math.min(31, Math.round(template.endDayOfMonth)))
+      : undefined;
+  const safeEndDay = rawEndDay && rawEndDay !== safeDay ? rawEndDay : undefined;
+
   const startHourNum =
     typeof template.startHour === 'number' && Number.isFinite(template.startHour)
       ? Math.max(0, Math.min(24, template.startHour))
@@ -809,6 +928,12 @@ function buildRecurringTaskPayload(
     isActive: Boolean(template.isActive),
     updatedAt: serverTimestamp(),
   };
+
+  if (safeEndDay !== undefined) {
+    payload.endDayOfMonth = safeEndDay;
+  } else if (!isCreate) {
+    payload.endDayOfMonth = deleteField();
+  }
 
   if (isCreate) {
     payload.createdAt = serverTimestamp();
@@ -845,16 +970,23 @@ export function subscribeRecurringTasks(
       const list: RecurringTaskTemplate[] = snapshot.docs
         .map((d) => {
           const data = d.data();
+          const dayOfMonth =
+            typeof data.dayOfMonth === 'number'
+              ? Math.max(1, Math.min(31, Math.round(data.dayOfMonth)))
+              : 1;
+          const endDayOfMonth =
+            typeof data.endDayOfMonth === 'number'
+              ? Math.max(1, Math.min(31, Math.round(data.endDayOfMonth)))
+              : undefined;
           return {
             id: String(data.id || d.id),
             title: String(data.title || 'Task Rutin Bulanan'),
             outline: VALID_OUTLINES.includes(data.outline) ? data.outline : 'Work',
             department: String(data.department || 'Operations'),
             description: data.description ? String(data.description) : undefined,
-            dayOfMonth:
-              typeof data.dayOfMonth === 'number'
-                ? Math.max(1, Math.min(31, Math.round(data.dayOfMonth)))
-                : 1,
+            dayOfMonth,
+            endDayOfMonth:
+              endDayOfMonth && endDayOfMonth !== dayOfMonth ? endDayOfMonth : undefined,
             startTime: String(data.startTime || '09:00'),
             endTime: String(data.endTime || '10:00'),
             startHour: typeof data.startHour === 'number' ? data.startHour : 9,
@@ -949,7 +1081,7 @@ export async function syncRecurringTasksForMonthInFirestore(
   existingEvents: TaskEvent[],
   departments: DepartmentItem[],
   targetYearMonth: string,
-  options?: { includeInactiveIds?: string[] }
+  options?: { includeInactiveIds?: string[]; updateExistingTasks?: boolean }
 ): Promise<TaskEvent[]> {
   if (!/^\d{4}-\d{2}$/.test(targetYearMonth)) return [];
   const includeInactiveSet = new Set(options?.includeInactiveIds || []);
@@ -959,7 +1091,8 @@ export async function syncRecurringTasksForMonthInFirestore(
   if (candidates.length === 0) return [];
 
   await ensurePermanentWorkspace();
-  const existingIdSet = new Set(existingEvents.map((e) => e.id));
+  const existingMap = new Map<string, TaskEvent>();
+  existingEvents.forEach((e) => existingMap.set(e.id, e));
   const createdTasks: TaskEvent[] = [];
   const batch = writeBatch(db);
   let hasBatchWrites = false;
@@ -967,11 +1100,22 @@ export async function syncRecurringTasksForMonthInFirestore(
   for (const tmpl of candidates) {
     const taskId = buildRecurringDeterministicTaskId(tmpl.id, targetYearMonth);
     const taskRef = doc(db, 'workspaces', PERMANENT_WORKSPACE_ID, 'tasks', taskId);
+    const scheduledDate = buildRecurringTaskDateISO(targetYearMonth, tmpl.dayOfMonth);
+    const scheduledDueDate = buildRecurringTaskEndDateISO(
+      targetYearMonth,
+      tmpl.dayOfMonth,
+      tmpl.endDayOfMonth
+    );
+    const rangeText =
+      tmpl.endDayOfMonth && tmpl.endDayOfMonth !== tmpl.dayOfMonth
+        ? `tanggal ${tmpl.dayOfMonth} - ${tmpl.endDayOfMonth}`
+        : `tanggal ${tmpl.dayOfMonth}`;
 
-    if (!existingIdSet.has(taskId)) {
+    const existingEvent = existingMap.get(taskId);
+
+    if (!existingEvent) {
       const serverSnap = await getDocFromServer(taskRef).catch(() => null);
       if (!serverSnap?.exists()) {
-        const scheduledDate = buildRecurringTaskDateISO(targetYearMonth, tmpl.dayOfMonth);
         const newTask: TaskEvent = {
           id: taskId,
           title: tmpl.title,
@@ -979,9 +1123,10 @@ export async function syncRecurringTasksForMonthInFirestore(
           department: tmpl.department,
           subtitle: tmpl.department,
           description: tmpl.description
-            ? `${tmpl.description}\n\n[Task Rutin Setiap Tanggal ${tmpl.dayOfMonth}]`
-            : `Task rutin bulanan setiap tanggal ${tmpl.dayOfMonth}.`,
+            ? `${tmpl.description}\n\n[Task Rutin Setiap ${rangeText}]`
+            : `Task rutin bulanan setiap ${rangeText}.`,
           date: scheduledDate,
+          dueDate: scheduledDueDate,
           startTime: tmpl.startTime,
           endTime: tmpl.endTime,
           startHour: tmpl.startHour,
@@ -995,6 +1140,27 @@ export async function syncRecurringTasksForMonthInFirestore(
         createdTasks.push(newTask);
         hasBatchWrites = true;
       }
+    } else if (options?.updateExistingTasks && existingEvent.status !== 'cancelled') {
+      const updatedTask: TaskEvent = {
+        ...existingEvent,
+        title: tmpl.title,
+        outline: tmpl.outline,
+        department: tmpl.department,
+        subtitle: tmpl.department,
+        date: scheduledDate,
+        dueDate: scheduledDueDate,
+        startTime: tmpl.startTime,
+        endTime: tmpl.endTime,
+        startHour: tmpl.startHour,
+        durationHours: tmpl.durationHours,
+        colorTheme: tmpl.colorTheme,
+      };
+      const updatePayload = buildTaskPayload(updatedTask, departments, false);
+      delete updatePayload.id;
+      delete updatePayload.workspaceId;
+      delete updatePayload.createdAt;
+      batch.update(taskRef, updatePayload);
+      hasBatchWrites = true;
     }
 
     if (tmpl.lastGeneratedMonth !== targetYearMonth) {

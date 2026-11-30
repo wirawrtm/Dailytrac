@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { 
   Plus, 
   Calendar as CalendarIcon,
-  Check
+  Check,
+  Repeat
 } from 'lucide-react';
 import { TaskEvent, ViewMode, DepartmentItem } from '../types';
 import { DEFAULT_DEPARTMENTS } from '../data/initialData';
@@ -281,6 +282,14 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
                   className={`w-full py-3 xl:py-3.5 px-3 xl:px-4 rounded-3xl shadow-md cursor-pointer transition-all hover:scale-[1.01] flex items-center justify-between gap-2 xl:gap-3 ${capsuleBg}`}
                 >
                   <div className="min-w-0 flex-1">
+                    {event.isRecurring && (
+                      <div className="flex items-center gap-1 mb-1">
+                        <span className="inline-flex items-center gap-1 text-[9.5px] uppercase bg-white/25 px-2 py-0.5 rounded-full font-bold text-white">
+                          <Repeat className="w-2.5 h-2.5 stroke-[2.5]" />
+                          <span>Rutin</span>
+                        </span>
+                      </div>
+                    )}
                     <h5 className="text-xs xl:text-sm font-bold break-words whitespace-normal leading-snug text-white">
                       {titleText}
                     </h5>
@@ -320,7 +329,13 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
                   className={`w-full py-3 xl:py-3.5 px-3 xl:px-4 rounded-3xl shadow-md cursor-pointer transition-all hover:scale-[1.01] flex items-center justify-between gap-2 xl:gap-3 ${capsuleBg}`}
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex items-center flex-wrap gap-1.5 mb-1">
+                      {event.isRecurring && (
+                        <span className="inline-flex items-center gap-1 text-[10px] uppercase bg-white/25 px-2 py-0.5 rounded-full font-bold text-white">
+                          <Repeat className="w-2.5 h-2.5 stroke-[2.5]" />
+                          <span>Rutin</span>
+                        </span>
+                      )}
                       <span className="text-[10px] font-mono uppercase bg-white/25 px-2.5 py-0.5 rounded-full font-bold text-white">
                         {event.date} → {dueDate}
                       </span>
@@ -885,11 +900,19 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
                                   className={`w-full py-3.5 px-4 rounded-3xl shadow-md cursor-pointer transition-all flex items-start justify-between gap-3 ${capsuleBg}`}
                                 >
                                   <div className="min-w-0 flex-1">
-                                    {isMultiDay && (
-                                      <div className="flex items-center gap-1.5 mb-1">
-                                        <span className="text-[10px] font-mono uppercase bg-white/25 px-2.5 py-0.5 rounded-full font-bold text-white">
-                                          {event.date} → {dueDate}
-                                        </span>
+                                    {(isMultiDay || event.isRecurring) && (
+                                      <div className="flex items-center flex-wrap gap-1.5 mb-1">
+                                        {event.isRecurring && (
+                                          <span className="inline-flex items-center gap-1 text-[10px] uppercase bg-white/25 px-2 py-0.5 rounded-full font-bold text-white">
+                                            <Repeat className="w-2.5 h-2.5 stroke-[2.5]" />
+                                            <span>Rutin</span>
+                                          </span>
+                                        )}
+                                        {isMultiDay && (
+                                          <span className="text-[10px] font-mono uppercase bg-white/25 px-2.5 py-0.5 rounded-full font-bold text-white">
+                                            {event.date} → {dueDate}
+                                          </span>
+                                        )}
                                       </div>
                                     )}
                                     <h5 className="text-sm font-bold break-words whitespace-normal leading-snug">

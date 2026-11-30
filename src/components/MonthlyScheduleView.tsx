@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, CheckCircle2 } from 'lucide-react';
+import { Clock, CheckCircle2, Repeat } from 'lucide-react';
 import { TaskEvent, ViewMode, DepartmentItem } from '../types';
 import { DEFAULT_DEPARTMENTS } from '../data/initialData';
 import { COLOR_THEMES, getTaskDepartmentTheme } from '../utils/themeStyles';
@@ -8,6 +8,13 @@ import {
   DAYS_SHORT, 
   formatDateToISO 
 } from '../utils/dateUtils';
+
+const isEventOnDate = (ev: TaskEvent, targetIso: string): boolean => {
+  const start = ev.date;
+  if (!start) return false;
+  const end = ev.dueDate && ev.dueDate >= start ? ev.dueDate : start;
+  return (start <= targetIso && end >= targetIso) || ev.dueDate === targetIso;
+};
 
 interface MonthlyScheduleViewProps {
   selectedDate: Date;
@@ -45,7 +52,7 @@ export const MonthlyScheduleView: React.FC<MonthlyScheduleViewProps> = ({
       <div className="md:flex-1 grid grid-cols-7 auto-rows-fr md:overflow-y-auto">
         {monthGrid.map((item, idx) => {
           const isSelected = item.iso === selectedIso;
-          const dayEvents = events.filter((e) => e.date === item.iso);
+          const dayEvents = events.filter((e) => isEventOnDate(e, item.iso));
 
           return (
             <div
@@ -93,9 +100,14 @@ export const MonthlyScheduleView: React.FC<MonthlyScheduleViewProps> = ({
                         onSelectEvent(ev);
                       }}
                       className={`px-1 sm:px-2 py-0.5 rounded text-[10px] sm:text-xs font-semibold border transition-opacity flex items-start justify-between gap-1 ${deptTheme.bg} ${deptTheme.text} ${deptTheme.border} ${deptTheme.hoverBg}`}
-                      title={ev.title}
+                      title={ev.isRecurring ? `${ev.title} (Task Rutin)` : ev.title}
                     >
-                      <span className="break-words whitespace-normal leading-tight">{ev.title}</span>
+                      <span className="break-words whitespace-normal leading-tight flex items-center gap-1 min-w-0">
+                        {ev.isRecurring && (
+                          <Repeat className="w-2.5 h-2.5 shrink-0 opacity-80" />
+                        )}
+                        <span className="break-words whitespace-normal">{ev.title}</span>
+                      </span>
                       {ev.status === 'completed' && (
                         <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0 stroke-[2.5] mt-0.5" />
                       )}

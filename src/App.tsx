@@ -49,6 +49,7 @@ import {
   deleteRecurringTaskFromFirestore,
   syncRecurringTasksForMonthInFirestore,
   buildRecurringDeterministicTaskId,
+  expandRecurringTasksForMonths,
   resetWorkspaceDataInFirestore,
   sanitizeFirestoreId,
   deduplicateTasks,
@@ -86,6 +87,7 @@ export default function App() {
   const [departments, setDepartments] = useState<DepartmentItem[]>(DEFAULT_DEPARTMENTS);
   const [recurringTasks, setRecurringTasks] = useState<RecurringTaskTemplate[]>([]);
   const [isRecurringLoaded, setIsRecurringLoaded] = useState<boolean>(false);
+  const [dismissedRecurringTaskIds, setDismissedRecurringTaskIds] = useState<string[]>([]);
   const syncedRecurringKeysRef = useRef<Set<string>>(new Set());
 
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
@@ -264,9 +266,40 @@ export default function App() {
     }
   }, [filters]);
 
-  // Filtered events based on Top Header Outline Dropdown, Department checkboxes & search query
-  const filteredEvents = useMemo(() => {
-    return events.filter((ev) => {
+  // Expand active recurring tasks across viewed month (plus adjacent & current months) so they always appear in the main calendar
+  const calendarEvents = useMemo(() => {
+    const baseYear = selectedDate.getFullYear();
+    const baseMonth = selectedDate.getMonth();
+    const prevMonthDate = new Date(baseYear, baseMonth - 1, 1);
+    const nextMonthDate = new Date(baseYear, baseMonth + 1, 1);
+    const visibleMonths = [
+      formatDateToISO(prevMonthDate).slice(0, 7),
+      formatDateToISO(selectedDate).slice(0, 7),
+      formatDateToISO(nextMonthDate).slice(0, 7),
+      formatDateToISO(new Date()).slice(0, 7),
+    ];
+    const dismissedSet = new Set(dismissedRecurringTaskIds);
+    return expandRecurringTasksForMonths(
+      recurringTasks,
+      events,
+      visibleMonths,
+      dismissedSet
+    );
+  }, [recurringTasks, events, selectedDate, dismissedRecurringTaskIds]);
+
+  const boardEvents = useMemo(() => {
+    const currentYearMonth = formatDateToISO(new Date()).slice(0, 7);
+    const dismissedSet = new Set(dismissedRecurringTaskIds);
+    return expandRecurringTasksForMonths(
+      recurringTasks,
+      events,
+      [currentYearMonth],
+      dismissedSet
+    );
+  }, [recurringTasks, events, dismissedRecurringTaskIds]);
+
+  const applyEventFilters = (sourceEvents: TaskEvent[]) => {
+    return sourceEvents.filter((ev) => {
       // 1. Search Query filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -308,7 +341,18 @@ export default function App() {
 
       return true;
     });
-  }, [events, filters, searchQuery, departments, outlineFilter]);
+  };
+
+  // Filtered events based on Top Header Outline Dropdown, Department checkboxes & search query
+  const filteredCalendarEvents = useMemo(
+    () => applyEventFilters(calendarEvents),
+    [calendarEvents, filters, searchQuery, departments, outlineFilter]
+  );
+
+  const filteredBoardEvents = useMemo(
+    () => applyEventFilters(boardEvents),
+    [boardEvents, filters, searchQuery, departments, outlineFilter]
+  );
 
   // Handlers
   const handleToggleFilter = (key: string) => {
@@ -491,59 +535,102 @@ export default function App() {
   };
 
   const handleDeleteEvent = (eventId: string) => {
+    const existsInFirestore = events.some((e) => e.id === eventId);
+    const targetFromCalendar = calendarEvents.find((e) => e.id === eventId);
+    const isRecurringItem =
+      Boolean(targetFromCalendar?.isRecurring) || eventId.startsWith('rec-');
+
+    if (isRecurringItem) {
+      setDismissedRecurringTaskIds((prev) =>
+        prev.includes(eventId) ? prev : [...prev, eventId]
+      );
+    }
+
     setEvents((prev) => prev.filter((e) => e.id !== eventId));
     if (selectedEventDetails?.id === eventId) {
       setSelectedEventDetails(null);
     }
 
-    deleteTaskFromFirestore(eventId).catch((err) => {
-      setFirestoreError(err instanceof Error ? err : new Error(String(err)));
-    });
-
-    showToast('Tugas berhasil dihapus dari Firebase');
+    if (existsInFirestore) {
+      deleteTaskFromFirestore(eventId).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+      showToast('Tugas berhasil dihapus dari Firebase');
+    } else if (isRecurringItem) {
+      showToast('Jadwal rutin disembunyikan untuk bulan ini. Ubah permanen di menu Task Rutin.');
+    }
   };
 
   const handleToggleEventStatus = (eventId: string) => {
-    const targetTask = events.find((e) => e.id === eventId);
+    const existsInFirestore = events.some((e) => e.id === eventId);
+    const targetTask =
+      events.find((e) => e.id === eventId) ||
+      calendarEvents.find((e) => e.id === eventId);
     if (!targetTask) return;
 
     const nextStatus: TaskEvent['status'] = targetTask.status === 'completed' ? 'pending' : 'completed';
     const updatedTask: TaskEvent = { ...targetTask, status: nextStatus };
 
-    setEvents((prev) => prev.map((e) => (e.id === eventId ? updatedTask : e)));
+    setEvents((prev) =>
+      existsInFirestore
+        ? prev.map((e) => (e.id === eventId ? updatedTask : e))
+        : deduplicateTasks([...prev, updatedTask])
+    );
     if (selectedEventDetails?.id === eventId) {
       setSelectedEventDetails(updatedTask);
     }
 
-    updateTaskStatusInFirestore(eventId, nextStatus).catch((err) => {
-      setFirestoreError(err instanceof Error ? err : new Error(String(err)));
-    });
+    if (existsInFirestore) {
+      updateTaskStatusInFirestore(eventId, nextStatus).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+    } else {
+      saveTaskToFirestore(updatedTask, departments, false).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+    }
 
     const statusLabel = nextStatus === 'completed' ? 'Selesai (Complete)' : 'Belum Selesai (Pending)';
     showToast(`Status tugas "${updatedTask.title}" diperbarui ke ${statusLabel} di Firebase!`);
   };
 
   const handleUpdateEventStatus = (eventId: string, newStatus: TaskEvent['status']) => {
-    const targetTask = events.find((e) => e.id === eventId);
+    const existsInFirestore = events.some((e) => e.id === eventId);
+    const targetTask =
+      events.find((e) => e.id === eventId) ||
+      calendarEvents.find((e) => e.id === eventId);
     if (!targetTask) return;
 
     const updatedTask: TaskEvent = { ...targetTask, status: newStatus };
 
-    setEvents((prev) => prev.map((e) => (e.id === eventId ? updatedTask : e)));
+    setEvents((prev) =>
+      existsInFirestore
+        ? prev.map((e) => (e.id === eventId ? updatedTask : e))
+        : deduplicateTasks([...prev, updatedTask])
+    );
     if (selectedEventDetails?.id === eventId) {
       setSelectedEventDetails(updatedTask);
     }
 
-    updateTaskStatusInFirestore(eventId, newStatus).catch((err) => {
-      setFirestoreError(err instanceof Error ? err : new Error(String(err)));
-    });
+    if (existsInFirestore) {
+      updateTaskStatusInFirestore(eventId, newStatus).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+    } else {
+      saveTaskToFirestore(updatedTask, departments, false).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+    }
 
     const statusLabel = newStatus === 'completed' ? 'Selesai (Complete)' : 'Belum Selesai (Pending)';
     showToast(`Status tugas "${updatedTask.title}" diperbarui ke ${statusLabel} di Firebase!`);
   };
 
   const handleToggleSubtask = (eventId: string, subtaskId: string) => {
-    const targetTask = events.find((e) => e.id === eventId);
+    const existsInFirestore = events.some((e) => e.id === eventId);
+    const targetTask =
+      events.find((e) => e.id === eventId) ||
+      calendarEvents.find((e) => e.id === eventId);
     if (!targetTask || !targetTask.subtasks) return;
 
     const updatedSubtasks = targetTask.subtasks.map((st) =>
@@ -551,14 +638,24 @@ export default function App() {
     );
     const updatedTask: TaskEvent = { ...targetTask, subtasks: updatedSubtasks };
 
-    setEvents((prev) => prev.map((e) => (e.id === eventId ? updatedTask : e)));
+    setEvents((prev) =>
+      existsInFirestore
+        ? prev.map((e) => (e.id === eventId ? updatedTask : e))
+        : deduplicateTasks([...prev, updatedTask])
+    );
     if (selectedEventDetails?.id === eventId) {
       setSelectedEventDetails(updatedTask);
     }
 
-    updateTaskSubtasksInFirestore(eventId, updatedSubtasks).catch((err) => {
-      setFirestoreError(err instanceof Error ? err : new Error(String(err)));
-    });
+    if (existsInFirestore) {
+      updateTaskSubtasksInFirestore(eventId, updatedSubtasks).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+    } else {
+      saveTaskToFirestore(updatedTask, departments, false).catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+    }
   };
 
   const handleUpdateUser = (updated: Partial<UserProfile>) => {
@@ -599,11 +696,25 @@ export default function App() {
 
   const handleSaveRecurringTask = (
     template: RecurringTaskTemplate,
-    generateForCurrentMonth: boolean
+    generateForCurrentMonth: boolean,
+    targetYearMonth?: string
   ) => {
     const safeId = sanitizeFirestoreId(template.id, 'rec');
     const normalized: RecurringTaskTemplate = { ...template, id: safeId };
     const exists = recurringTasks.some((t) => t.id === safeId);
+    const currentYm = formatDateToISO(new Date()).slice(0, 7);
+    const targetYm =
+      targetYearMonth && /^\d{4}-\d{2}$/.test(targetYearMonth)
+        ? targetYearMonth
+        : formatDateToISO(selectedDate).slice(0, 7);
+
+    // Mark synced synchronously BEFORE updating local state to avoid auto-sync race before setDoc finishes
+    syncedRecurringKeysRef.current.add(`${currentYm}:${safeId}`);
+    syncedRecurringKeysRef.current.add(`${targetYm}:${safeId}`);
+
+    setDismissedRecurringTaskIds((prev) =>
+      prev.filter((id) => !id.startsWith(`rec-${safeId}-`))
+    );
 
     setRecurringTasks((prev) =>
       exists
@@ -616,13 +727,12 @@ export default function App() {
     saveRecurringTaskToFirestore(normalized, departments, exists)
       .then(async (savedTmpl) => {
         if (generateForCurrentMonth && savedTmpl.isActive) {
-          const targetYm = formatDateToISO(selectedDate).slice(0, 7);
-          syncedRecurringKeysRef.current.add(`${targetYm}:${savedTmpl.id}`);
           await syncRecurringTasksForMonthInFirestore(
             [savedTmpl],
             events,
             departments,
-            targetYm
+            targetYm,
+            { updateExistingTasks: exists }
           );
         }
       })
@@ -630,8 +740,12 @@ export default function App() {
         setFirestoreError(err instanceof Error ? err : new Error(String(err)));
       });
 
+    const dateLabel =
+      normalized.endDayOfMonth && normalized.endDayOfMonth !== normalized.dayOfMonth
+        ? `setiap tanggal ${normalized.dayOfMonth}–${normalized.endDayOfMonth}`
+        : `setiap tanggal ${normalized.dayOfMonth}`;
     showToast(
-      `Task rutin "${normalized.title}" (setiap tanggal ${normalized.dayOfMonth}) berhasil disimpan!`
+      `Task rutin "${normalized.title}" (${dateLabel}) berhasil disimpan dan tampil di kalender!`
     );
   };
 
@@ -793,7 +907,8 @@ export default function App() {
                 onToggleFilter={handleToggleFilter}
                 onResetFilters={handleResetFilters}
                 departments={departments}
-                events={events}
+                events={boardEvents}
+                recurringTasks={recurringTasks}
                 onClose={() => setIsSidebarOpen(false)}
                 currentView={viewMode}
                 onSelectView={setViewMode}
@@ -807,7 +922,7 @@ export default function App() {
                 onSelectDate={setSelectedDate}
                 currentView={viewMode}
                 onChangeView={setViewMode}
-                events={filteredEvents}
+                events={filteredCalendarEvents}
                 departments={departments}
                 timezone={user.timezone}
                 isSidebarOpen={isSidebarOpen}
@@ -822,8 +937,8 @@ export default function App() {
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 onChangeView={setViewMode}
-                events={filteredEvents}
-                totalEventsCount={events.length}
+                events={filteredCalendarEvents}
+                totalEventsCount={calendarEvents.length}
                 isLoading={isLoadingData}
                 isMobileBarsHidden={false}
                 onResetOutlineFilter={() => setOutlineFilter('all')}
@@ -840,7 +955,7 @@ export default function App() {
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 onChangeView={setViewMode}
-                events={filteredEvents}
+                events={filteredCalendarEvents}
                 departments={departments}
                 onOpenCreateModal={() => handleOpenCreateModal()}
                 onSelectEvent={(e) => setSelectedEventDetails(e)}
@@ -849,7 +964,7 @@ export default function App() {
 
             {viewMode === 'tasks' && (
               <TaskBoardView
-                events={filteredEvents}
+                events={filteredBoardEvents}
                 departments={departments}
                 onOpenCreateModal={() => handleOpenCreateModal()}
                 onSelectEvent={(e) => setSelectedEventDetails(e)}

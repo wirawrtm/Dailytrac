@@ -16,7 +16,7 @@ import {
   Settings,
   Repeat
 } from 'lucide-react';
-import { FilterState, DepartmentItem, TaskEvent, WorkOutline, ViewMode } from '../types';
+import { FilterState, DepartmentItem, TaskEvent, WorkOutline, ViewMode, RecurringTaskTemplate } from '../types';
 import { DEFAULT_DEPARTMENTS, getEventOutline } from '../data/initialData';
 import { 
   formatMonthYear, 
@@ -24,6 +24,14 @@ import {
   DAYS_SHORT, 
   formatDateToISO 
 } from '../utils/dateUtils';
+import { expandRecurringTasksForMonths } from '../services/firebaseDbService';
+
+const isEventOnDate = (ev: TaskEvent, targetIso: string): boolean => {
+  const start = ev.date;
+  if (!start) return false;
+  const end = ev.dueDate && ev.dueDate >= start ? ev.dueDate : start;
+  return (start <= targetIso && end >= targetIso) || ev.dueDate === targetIso;
+};
 
 interface SidebarProps {
   selectedDate: Date;
@@ -33,6 +41,7 @@ interface SidebarProps {
   onResetFilters?: () => void;
   departments?: DepartmentItem[];
   events?: TaskEvent[];
+  recurringTasks?: RecurringTaskTemplate[];
   onClose?: () => void;
   currentView?: ViewMode;
   onSelectView?: (view: ViewMode) => void;
@@ -46,6 +55,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onResetFilters,
   departments = DEFAULT_DEPARTMENTS,
   events = [],
+  recurringTasks = [],
   onClose,
   currentView,
   onSelectView,
@@ -72,6 +82,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const monthGrid = generateMonthGrid(viewDate, selectedDate);
   const selectedIso = formatDateToISO(selectedDate);
 
+  const miniCalendarEvents = React.useMemo(() => {
+    const y = viewDate.getFullYear();
+    const m = viewDate.getMonth();
+    const months = [
+      formatDateToISO(new Date(y, m - 1, 1)).slice(0, 7),
+      formatDateToISO(viewDate).slice(0, 7),
+      formatDateToISO(new Date(y, m + 1, 1)).slice(0, 7),
+    ];
+    return expandRecurringTasksForMonths(recurringTasks, events, months);
+  }, [recurringTasks, events, viewDate]);
+
   const hasAnyFilterActive = Object.values(filters).some(Boolean);
 
 
@@ -85,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const improvementEventsCount = events.filter((e) => getEventOutline(e, departments) === 'Improvement').length;
   const buyEventsCount = events.filter((e) => getEventOutline(e, departments) === 'Buy').length;
 
-  const selectedDayEvents = events.filter((e) => e.date === selectedIso);
+  const selectedDayEvents = miniCalendarEvents.filter((e) => isEventOnDate(e, selectedIso));
   const selectedDayPending = selectedDayEvents.filter((e) => e.status !== 'completed').length;
   const selectedDayDone = selectedDayEvents.filter((e) => e.status === 'completed').length;
 
@@ -201,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="grid grid-cols-7 gap-y-1 text-center">
                 {monthGrid.map((item, idx) => {
                   const isSelected = item.iso === selectedIso;
-                  const dayEvents = events.filter((e) => e.date === item.iso);
+                  const dayEvents = miniCalendarEvents.filter((e) => isEventOnDate(e, item.iso));
                   const hasEvents = dayEvents.length > 0;
                   const hasWork = dayEvents.some((e) => getEventOutline(e, departments) === 'Work');
                   const hasImprovement = dayEvents.some((e) => getEventOutline(e, departments) === 'Improvement');
