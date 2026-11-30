@@ -32,13 +32,8 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           ? 'rounded-full shadow-xl shadow-slate-900/10 md:rounded-none md:shadow-none'
           : 'rounded-full shadow-xl shadow-slate-900/10 md:rounded-l-none md:rounded-r-[32px] md:shadow-xl'
       }`}>
-        {/* Top Branding Logo Box & Create Button */}
+        {/* Create Button & Navigation */}
         <div className="contents md:flex md:flex-col items-center md:gap-3.5">
-          {/* Brand Logo Box */}
-          <div className="hidden md:flex items-center justify-center w-8 h-8 rounded-xl bg-[#38bdf8] text-white shadow-md shadow-sky-500/30 cursor-pointer hover:scale-105 transition-transform" title="Tasklio Dashboard">
-            <span className="text-base font-black">?</span>
-          </div>
-
           <button 
             onClick={onOpenCreateModal}
             title="Create New Task (+)"
@@ -59,6 +54,9 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           >
             <CheckSquare className="w-4 h-4 stroke-[2.2] drop-shadow-xs" />
           </button>
+
+          {/* Separator below Task Board */}
+          <div className="hidden md:block w-6 h-[1.5px] rounded-full bg-slate-300/75 my-1 shrink-0" />
 
           {/* Navigation Items (Calendar Group) */}
           <nav className="contents md:flex md:flex-col items-center md:gap-1.5">
