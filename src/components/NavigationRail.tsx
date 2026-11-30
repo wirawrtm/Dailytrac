@@ -25,7 +25,9 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
 }) => {
   return (
     <div className={`max-md:fixed max-md:z-30 max-md:inset-x-4 max-md:max-w-[440px] max-md:mx-auto max-md:flex max-md:items-center max-md:gap-2.5 max-md:pointer-events-none md:contents ${
-      isFullscreen ? 'max-md:bottom-3' : 'max-md:bottom-4'
+      isFullscreen
+        ? 'max-md:bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]'
+        : 'max-md:bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)]'
     }`}>
       <aside className={`pointer-events-auto order-1 md:w-[60px] md:h-full shrink-0 bg-white/35 md:bg-white/45 backdrop-blur-lg backdrop-saturate-150 flex flex-row md:flex-col items-center px-3 max-md:py-1.5 md:px-0 md:py-4 justify-around md:justify-start select-none max-md:flex-1 max-md:h-14 md:z-20 border-0 ${
         isFullscreen

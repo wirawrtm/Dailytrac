@@ -91,7 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
 
   return (
-    <aside className="fixed md:static inset-y-0 left-0 z-40 w-[295px] sm:w-80 md:w-72 lg:w-76 shrink-0 p-4 border-r border-slate-100 flex flex-col gap-4 overflow-y-auto bg-white rounded-r-3xl md:rounded-none shadow-2xl md:shadow-none select-none transition-all duration-200">
+    <aside className="fixed md:static inset-y-0 left-0 z-40 w-[295px] sm:w-80 md:w-72 lg:w-76 shrink-0 p-4 max-md:pt-[calc(env(safe-area-inset-top,0px)+1rem)] max-md:pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] border-r border-slate-100 flex flex-col gap-4 overflow-y-auto bg-white rounded-r-3xl md:rounded-none shadow-2xl md:shadow-none select-none transition-all duration-200">
       {/* 0. 3 KPI STATS CARDS (Matching IMG_1033: Started, Progress, Complete) */}
       <div className="grid grid-cols-3 gap-2 shrink-0 select-none">
         {/* Started Card */}

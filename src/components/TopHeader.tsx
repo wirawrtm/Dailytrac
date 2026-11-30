@@ -222,7 +222,7 @@ export const MobileTopBar: React.FC<TopHeaderProps> = ({
 }) => {
   return (
     <div
-      className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-2.5 min-h-[56px] pt-2.5 pb-3 px-4 mb-2 select-none text-slate-900 bg-white/40 backdrop-blur-lg backdrop-saturate-150 border-b border-slate-200/40 shrink-0"
+      className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-2.5 min-h-[56px] pt-[calc(env(safe-area-inset-top,0px)+0.625rem)] pb-3 px-4 mb-2 select-none text-slate-900 bg-gradient-to-b from-white/65 via-white/45 to-white/30 backdrop-blur-xl backdrop-saturate-150 border-b border-slate-200/35 shadow-[0_8px_20px_-10px_rgba(255,255,255,0.8)] shrink-0"
     >
       {/* Left: Sidebar Toggle + App Title */}
       <div className="flex items-center gap-2.5 min-w-0">

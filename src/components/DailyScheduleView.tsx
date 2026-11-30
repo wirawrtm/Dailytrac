@@ -393,7 +393,7 @@ export const DailyScheduleView: React.FC<DailyScheduleViewProps> = ({
       </div>
 
       {/* Bottom Action Button (In-flow above bottom nav on Mobile, Sticky on Desktop) */}
-      <div className="max-md:relative md:sticky bottom-0 left-0 right-0 px-4 pt-2 max-md:pb-24 md:px-4 md:pt-3 md:pb-7 md:bg-gradient-to-t md:from-[#fbfcfb] md:via-[#fbfcfb]/95 md:to-transparent shrink-0 flex justify-center z-25 pointer-events-none">
+      <div className="max-md:relative md:sticky bottom-0 left-0 right-0 px-4 pt-2 max-md:pb-[calc(env(safe-area-inset-bottom,0px)+6rem)] md:px-4 md:pt-3 md:pb-7 md:bg-gradient-to-t md:from-[#fbfcfb] md:via-[#fbfcfb]/95 md:to-transparent shrink-0 flex justify-center z-25 pointer-events-none">
         <button
           type="button"
           onClick={() => onOpenCreateModal(selectedIso, 9)}
