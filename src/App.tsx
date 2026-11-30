@@ -552,7 +552,7 @@ export default function App() {
     <div className={`h-full max-h-full w-full font-sans transition-colors duration-200 overflow-hidden flex flex-col md:flex-row items-stretch select-none ${
       isFullscreen 
         ? 'bg-white p-0 gap-0' 
-        : 'bg-white md:bg-[#eef3f1] p-0 md:py-4 md:pr-4 md:pl-0 lg:py-5 lg:pr-5 lg:pl-0 gap-0 md:gap-3.5'
+        : 'bg-white md:bg-[#eef3f1] p-0 md:py-6 md:pr-6 md:pl-0 lg:py-7 lg:pr-7 lg:pl-0 gap-0 md:gap-5'
     }`}>
       {/* Toast Alert */}
       {toastMessage && (
@@ -572,7 +572,7 @@ export default function App() {
 
       {/* Content Area Wrapper: Order 1 on Mobile (Top, Unified Scroll), Order 2 on Desktop (Right) */}
       <div
-        className="order-1 md:order-2 flex-1 flex flex-col min-w-0 min-h-0 h-full gap-0 relative max-md:overflow-y-auto max-md:overflow-x-hidden max-md:overscroll-y-contain max-md:touch-pan-y max-md:[-webkit-overflow-scrolling:touch] md:overflow-hidden"
+        className="order-1 md:order-2 flex-1 flex flex-col min-w-0 min-h-0 h-full gap-0 relative max-md:overflow-y-auto max-md:overflow-x-hidden max-md:overscroll-y-contain max-md:touch-pan-y max-md:[-webkit-overflow-scrolling:touch] md:overflow-visible"
       >
         {/* Mobile Top Bar (Scrolls naturally with mobile page) */}
         <MobileTopBar
@@ -597,7 +597,7 @@ export default function App() {
         <div className={`max-md:flex-auto md:flex-1 flex flex-col min-w-0 md:min-h-0 md:h-full bg-white max-md:overflow-visible md:overflow-hidden transition-shadow duration-200 relative ${
           isFullscreen
             ? 'rounded-none border-none'
-            : 'rounded-none md:rounded-[28px] shadow-none md:shadow-xl border-none md:border md:border-slate-200/80'
+            : 'rounded-none md:rounded-[28px] shadow-none md:shadow-[0_12px_28px_-6px_rgba(15,23,42,0.12)] border-none md:border md:border-slate-200/80'
         }`}>
           {/* Top Header (On Mobile: View and Outline dropdowns inside green bar; On Desktop: full header) */}
           <TopHeader
