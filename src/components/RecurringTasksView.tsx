@@ -75,7 +75,7 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
 
   // Form states
   const [title, setTitle] = useState('');
-  const [dayOfMonth, setDayOfMonth] = useState<number>(3);
+  const [dayOfMonth, setDayOfMonth] = useState<string>('');
   const [endDayOfMonth, setEndDayOfMonth] = useState<string>('');
   const [outline, setOutline] = useState<WorkOutline>('Work');
   const [department, setDepartment] = useState<string>(
@@ -123,7 +123,7 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
     const workDepts = departments.filter((d) => d.outline === defaultOutline);
     setEditingTemplate(null);
     setTitle('');
-    setDayOfMonth(3);
+    setDayOfMonth('');
     setEndDayOfMonth('');
     setOutline(defaultOutline);
     setDepartment(workDepts[0]?.name || departments[0]?.name || 'Operations');
@@ -138,7 +138,7 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
   const openEditForm = (tmpl: RecurringTaskTemplate) => {
     setEditingTemplate(tmpl);
     setTitle(tmpl.title);
-    setDayOfMonth(tmpl.dayOfMonth);
+    setDayOfMonth(String(tmpl.dayOfMonth));
     setEndDayOfMonth(
       tmpl.endDayOfMonth && tmpl.endDayOfMonth !== tmpl.dayOfMonth
         ? String(tmpl.endDayOfMonth)
@@ -167,20 +167,30 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
     }
   };
 
+  const parsedStartDay = useMemo(() => {
+    const trimmed = dayOfMonth.trim();
+    if (!trimmed) return undefined;
+    const parsed = parseInt(trimmed, 10);
+    if (Number.isNaN(parsed)) return undefined;
+    return Math.max(1, Math.min(31, parsed));
+  }, [dayOfMonth]);
+
   const parsedEndDay = useMemo(() => {
     const trimmed = endDayOfMonth.trim();
     if (!trimmed) return undefined;
     const parsed = parseInt(trimmed, 10);
     if (Number.isNaN(parsed)) return undefined;
     const clamped = Math.max(1, Math.min(31, parsed));
-    return clamped !== dayOfMonth ? clamped : undefined;
-  }, [endDayOfMonth, dayOfMonth]);
+    return parsedStartDay === undefined || clamped !== parsedStartDay
+      ? clamped
+      : undefined;
+  }, [endDayOfMonth, parsedStartDay]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || parsedStartDay === undefined) return;
 
-    const safeDay = Math.max(1, Math.min(31, Math.round(Number(dayOfMonth) || 1)));
+    const safeDay = parsedStartDay;
     const safeEndDay =
       parsedEndDay && parsedEndDay !== safeDay ? parsedEndDay : undefined;
     const parsedStart = parseTimeToHour(startTime);
@@ -620,11 +630,13 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
                       <span>Setiap Tanggal Berapa? (1–31) *</span>
                     </label>
                     <span className="text-[11px] font-bold text-[#0284c7] bg-sky-50 px-2.5 py-0.5 rounded-full">
-                      {parsedEndDay
-                        ? parsedEndDay < dayOfMonth
-                          ? `Tgl ${dayOfMonth} → ${parsedEndDay} (bln berikut)`
-                          : `Setiap tgl ${dayOfMonth} – ${parsedEndDay}`
-                        : `Setiap tanggal ${dayOfMonth}`}
+                      {parsedStartDay === undefined
+                        ? 'Pilih tanggal'
+                        : parsedEndDay
+                        ? parsedEndDay < parsedStartDay
+                          ? `Tgl ${parsedStartDay} → ${parsedEndDay} (bln berikut)`
+                          : `Setiap tgl ${parsedStartDay} – ${parsedEndDay}`
+                        : `Setiap tanggal ${parsedStartDay}`}
                     </span>
                   </div>
                   <div className="flex flex-col gap-2.5">
@@ -638,14 +650,22 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
                           min={1}
                           max={31}
                           required
+                          placeholder="-"
                           value={dayOfMonth}
                           onChange={(e) => {
-                            const v = parseInt(e.target.value, 10);
+                            const raw = e.target.value;
+                            if (!raw) {
+                              setDayOfMonth('');
+                              return;
+                            }
+                            const v = parseInt(raw, 10);
                             if (!Number.isNaN(v)) {
-                              setDayOfMonth(Math.max(1, Math.min(31, v)));
+                              setDayOfMonth(
+                                String(Math.max(1, Math.min(31, v)))
+                              );
                             }
                           }}
-                          className="w-full px-3.5 py-2 text-sm font-mono font-bold text-center border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#38bdf8]/25 focus:border-[#38bdf8] bg-slate-50/60 focus:bg-white text-slate-900"
+                          className="w-full px-3.5 py-2 text-sm font-mono font-bold text-center border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#38bdf8]/25 focus:border-[#38bdf8] bg-slate-50/60 focus:bg-white text-slate-900 placeholder:text-slate-300"
                         />
                       </div>
 
@@ -698,11 +718,11 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
                           key={preset}
                           type="button"
                           onClick={() => {
-                            setDayOfMonth(preset);
+                            setDayOfMonth(String(preset));
                             setEndDayOfMonth('');
                           }}
                           className={`px-2.5 py-1 rounded-xl text-[11px] font-bold font-mono cursor-pointer transition-colors ${
-                            dayOfMonth === preset && !parsedEndDay
+                            parsedStartDay === preset && !parsedEndDay
                               ? 'bg-[#38bdf8] text-white shadow-2xs'
                               : 'bg-slate-100 hover:bg-slate-200/70 text-slate-700'
                           }`}
@@ -719,11 +739,11 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
                           key={`${rng.start}-${rng.end}`}
                           type="button"
                           onClick={() => {
-                            setDayOfMonth(rng.start);
+                            setDayOfMonth(String(rng.start));
                             setEndDayOfMonth(String(rng.end));
                           }}
                           className={`px-2.5 py-1 rounded-xl text-[11px] font-bold font-mono cursor-pointer transition-colors ${
-                            dayOfMonth === rng.start && parsedEndDay === rng.end
+                            parsedStartDay === rng.start && parsedEndDay === rng.end
                               ? 'bg-[#38bdf8] text-white shadow-2xs'
                               : 'bg-sky-50 hover:bg-sky-100 text-[#0284c7]'
                           }`}
@@ -733,7 +753,8 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
                       ))}
                     </div>
                   </div>
-                  {(dayOfMonth >= 29 || (parsedEndDay !== undefined && parsedEndDay >= 29)) && (
+                  {((parsedStartDay !== undefined && parsedStartDay >= 29) ||
+                    (parsedEndDay !== undefined && parsedEndDay >= 29)) && (
                     <p className="text-[11px] text-amber-600 mt-1.5">
                       Pada bulan yang jumlah harinya lebih sedikit (misalnya Februari), jadwal otomatis disesuaikan ke tanggal terakhir bulan tersebut.
                     </p>
@@ -854,11 +875,17 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
                           Langsung Jadwalkan untuk {targetMonthLabel}
                         </span>
                         <span className="text-[11px] text-sky-700/80">
-                          Buat task di kalender pada{' '}
-                          {buildRecurringTaskDateISO(targetMonth, dayOfMonth)}
-                          {parsedEndDay
-                            ? ` → ${buildRecurringTaskEndDateISO(targetMonth, dayOfMonth, parsedEndDay)}`
-                            : ''}
+                          {parsedStartDay !== undefined ? (
+                            <>
+                              Buat task di kalender pada{' '}
+                              {buildRecurringTaskDateISO(targetMonth, parsedStartDay)}
+                              {parsedEndDay
+                                ? ` → ${buildRecurringTaskEndDateISO(targetMonth, parsedStartDay, parsedEndDay)}`
+                                : ''}
+                            </>
+                          ) : (
+                            'Isi tanggal terlebih dahulu untuk menjadwalkan di kalender'
+                          )}
                         </span>
                       </div>
                       <input
