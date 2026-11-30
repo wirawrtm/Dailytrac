@@ -56,7 +56,23 @@ export interface DepartmentItem {
   dotColor: string;
 }
 
-export type ViewMode = 'daily' | 'weekly' | 'monthly' | 'tasks' | 'settings' | 'database';
+export type ViewMode = 'daily' | 'weekly' | 'monthly' | 'tasks' | 'recurring' | 'settings' | 'database';
+
+export interface RecurringTaskTemplate {
+  id: string;
+  title: string;
+  outline: WorkOutline;
+  department: string;
+  description?: string;
+  dayOfMonth: number; // 1..31
+  startTime: string; // "09:00"
+  endTime: string; // "10:00"
+  startHour: number;
+  durationHours: number;
+  colorTheme: EventColorTheme;
+  isActive: boolean;
+  lastGeneratedMonth?: string; // "YYYY-MM"
+}
 
 export interface UserProfile {
   name: string;

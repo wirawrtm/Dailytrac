@@ -149,6 +149,53 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidRecurringTask(data, workspaceId, recurringId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'title', 'outline', 'department', 'dayOfMonth',
+          'startTime', 'endTime', 'startHour', 'durationHours', 'colorTheme',
+          'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'workspaceId', 'title', 'outline', 'department', 'description',
+          'dayOfMonth', 'startTime', 'endTime', 'startHour', 'durationHours',
+          'colorTheme', 'isActive', 'lastGeneratedMonth', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == recurringId
+        && isValidId(data.id)
+        && data.workspaceId is string
+        && data.workspaceId == workspaceId
+        && data.workspaceId == 'primary'
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && data.outline in ['Work', 'Improvement', 'Buy']
+        && data.department is string
+        && data.department.size() >= 1
+        && data.department.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && data.dayOfMonth is int
+        && data.dayOfMonth >= 1
+        && data.dayOfMonth <= 31
+        && data.startTime is string
+        && data.startTime.size() >= 1
+        && data.startTime.size() <= 20
+        && data.endTime is string
+        && data.endTime.size() >= 1
+        && data.endTime.size() <= 20
+        && (data.startHour is int || data.startHour is float)
+        && data.startHour >= 0
+        && data.startHour <= 24
+        && (data.durationHours is int || data.durationHours is float)
+        && data.durationHours > 0
+        && data.durationHours <= 24
+        && data.colorTheme in ['purple', 'indigo', 'cyan', 'peach', 'pink', 'emerald']
+        && data.isActive is bool
+        && (!('lastGeneratedMonth' in data) || (data.lastGeneratedMonth is string && (data.lastGeneratedMonth == '' || (data.lastGeneratedMonth.size() == 7 && data.lastGeneratedMonth.matches('^\\d{4}-\\d{2}$')))))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // Collection: /workspaces/{workspaceId} (Scoped exclusively to 'primary')
     // =========================================================================
@@ -246,6 +293,50 @@ service cloud.firestore {
 
         allow delete: if isPermanentWorkspace(workspaceId)
           && isValidId(deptId)
+          && existing().workspaceId == 'primary';
+      }
+
+      // =======================================================================
+      // Subcollection: /workspaces/{workspaceId}/recurring_tasks/{recurringId}
+      // =======================================================================
+      match /recurring_tasks/{recurringId} {
+        allow get: if isValidId(workspaceId) && isValidId(recurringId) && isPermanentWorkspace(workspaceId);
+        allow list: if isValidId(workspaceId) && isPermanentWorkspace(workspaceId) && existing().workspaceId == 'primary';
+
+        allow create: if isPermanentWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(recurringId)
+          && isValidRecurringTask(incoming(), workspaceId, recurringId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExistsOrCreating(workspaceId);
+
+        allow update: if isPermanentWorkspace(workspaceId)
+          && isValidId(workspaceId)
+          && isValidId(recurringId)
+          && isValidRecurringTask(incoming(), workspaceId, recurringId)
+          && incoming().id == existing().id
+          && incoming().workspaceId == existing().workspaceId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentWorkspaceExists(workspaceId)
+          && (
+            // Action 1: Toggle active status
+            incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt'])
+            ||
+            // Action 2: Mark last generated month
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastGeneratedMonth', 'updatedAt'])
+            ||
+            // Action 3: Edit recurring task template fields
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'outline', 'department', 'description', 'dayOfMonth',
+              'startTime', 'endTime', 'startHour', 'durationHours',
+              'colorTheme', 'isActive', 'lastGeneratedMonth', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isPermanentWorkspace(workspaceId)
+          && isValidId(recurringId)
           && existing().workspaceId == 'primary';
       }
     }

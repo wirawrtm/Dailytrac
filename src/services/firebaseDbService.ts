@@ -20,6 +20,7 @@ import {
   DepartmentItem,
   EventCategory,
   EventColorTheme,
+  RecurringTaskTemplate,
   Subtask,
   TaskEvent,
   UserProfile,
@@ -737,6 +738,287 @@ export async function resetWorkspaceDataInFirestore(
       );
     }
     await seedBatch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function buildRecurringTaskDateISO(yearMonth: string, dayOfMonth: number): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(yearMonth || '').trim());
+  const now = new Date();
+  const year = match ? Number(match[1]) : now.getFullYear();
+  const monthIndex = match ? Number(match[2]) - 1 : now.getMonth();
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const safeDay = Math.max(1, Math.min(daysInMonth, Math.round(Number(dayOfMonth) || 1)));
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+}
+
+export function buildRecurringDeterministicTaskId(recurringId: string, yearMonth: string): string {
+  const safeRecId = sanitizeFirestoreId(recurringId, 'rec');
+  const safeYm = sanitizeFirestoreId(yearMonth, 'ym');
+  return sanitizeFirestoreId(`rec-${safeRecId}-${safeYm}`, 'rec');
+}
+
+function buildRecurringTaskPayload(
+  template: RecurringTaskTemplate,
+  departments: DepartmentItem[],
+  isCreate: boolean
+): Record<string, any> {
+  const safeId = sanitizeFirestoreId(template.id, 'rec');
+  const safeOutline: WorkOutline = VALID_OUTLINES.includes(template.outline)
+    ? template.outline
+    : 'Work';
+  const matchedDept = departments.find(
+    (d) => d.name.toLowerCase() === String(template.department || '').trim().toLowerCase()
+  );
+  const safeColor: EventColorTheme = VALID_COLOR_THEMES.includes(template.colorTheme)
+    ? template.colorTheme
+    : matchedDept?.colorTheme ||
+      (safeOutline === 'Improvement' ? 'purple' : safeOutline === 'Buy' ? 'peach' : 'cyan');
+
+  const safeDay = Math.max(1, Math.min(31, Math.round(Number(template.dayOfMonth) || 1)));
+  const startHourNum =
+    typeof template.startHour === 'number' && Number.isFinite(template.startHour)
+      ? Math.max(0, Math.min(24, template.startHour))
+      : 9;
+  const durationNum =
+    typeof template.durationHours === 'number' &&
+    Number.isFinite(template.durationHours) &&
+    template.durationHours > 0
+      ? Math.min(24, template.durationHours)
+      : 1;
+
+  const payload: Record<string, any> = {
+    id: safeId,
+    workspaceId: PERMANENT_WORKSPACE_ID,
+    title:
+      String(template.title || 'Task Rutin Bulanan')
+        .trim()
+        .slice(0, TASK_FIELD_LIMITS.TITLE_MAX) || 'Task Rutin Bulanan',
+    outline: safeOutline,
+    department:
+      String(template.department || 'Operations')
+        .trim()
+        .slice(0, TASK_FIELD_LIMITS.DEPARTMENT_MAX) || 'Operations',
+    dayOfMonth: safeDay,
+    startTime: String(template.startTime || '09:00').trim().slice(0, 20) || '09:00',
+    endTime: String(template.endTime || '10:00').trim().slice(0, 20) || '10:00',
+    startHour: startHourNum,
+    durationHours: durationNum,
+    colorTheme: safeColor,
+    isActive: Boolean(template.isActive),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (isCreate) {
+    payload.createdAt = serverTimestamp();
+  }
+
+  if (template.description && template.description.trim()) {
+    payload.description = template.description.trim().slice(0, TASK_FIELD_LIMITS.DESCRIPTION_MAX);
+  } else if (!isCreate) {
+    payload.description = '';
+  }
+
+  if (template.lastGeneratedMonth && /^\d{4}-\d{2}$/.test(template.lastGeneratedMonth.trim())) {
+    payload.lastGeneratedMonth = template.lastGeneratedMonth.trim();
+  } else if (!isCreate) {
+    payload.lastGeneratedMonth = '';
+  }
+
+  return payload;
+}
+
+export function subscribeRecurringTasks(
+  onData: (templates: RecurringTaskTemplate[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const path = `workspaces/${PERMANENT_WORKSPACE_ID}/recurring_tasks`;
+  const q = query(
+    collection(db, 'workspaces', PERMANENT_WORKSPACE_ID, 'recurring_tasks'),
+    where('workspaceId', '==', PERMANENT_WORKSPACE_ID)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: RecurringTaskTemplate[] = snapshot.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: String(data.id || d.id),
+            title: String(data.title || 'Task Rutin Bulanan'),
+            outline: VALID_OUTLINES.includes(data.outline) ? data.outline : 'Work',
+            department: String(data.department || 'Operations'),
+            description: data.description ? String(data.description) : undefined,
+            dayOfMonth:
+              typeof data.dayOfMonth === 'number'
+                ? Math.max(1, Math.min(31, Math.round(data.dayOfMonth)))
+                : 1,
+            startTime: String(data.startTime || '09:00'),
+            endTime: String(data.endTime || '10:00'),
+            startHour: typeof data.startHour === 'number' ? data.startHour : 9,
+            durationHours: typeof data.durationHours === 'number' ? data.durationHours : 1,
+            colorTheme: VALID_COLOR_THEMES.includes(data.colorTheme) ? data.colorTheme : 'cyan',
+            isActive: Boolean(data.isActive),
+            lastGeneratedMonth: data.lastGeneratedMonth ? String(data.lastGeneratedMonth) : undefined,
+          };
+        })
+        .sort((a, b) => a.dayOfMonth - b.dayOfMonth || a.title.localeCompare(b.title));
+      onData(list);
+    },
+    (error) => {
+      if (isTransientOfflineError(error)) {
+        console.warn('Firestore sementara offline saat sinkronisasi task rutin.', error);
+        return;
+      }
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (formattedErr) {
+        if (onError) {
+          onError(formattedErr instanceof Error ? formattedErr : new Error(String(formattedErr)));
+        } else {
+          throw formattedErr;
+        }
+      }
+    }
+  );
+}
+
+export async function saveRecurringTaskToFirestore(
+  template: RecurringTaskTemplate,
+  departments: DepartmentItem[],
+  isExisting: boolean
+): Promise<RecurringTaskTemplate> {
+  await ensurePermanentWorkspace();
+  const safeId = sanitizeFirestoreId(template.id, 'rec');
+  const normalizedTemplate: RecurringTaskTemplate = { ...template, id: safeId };
+  const path = `workspaces/${PERMANENT_WORKSPACE_ID}/recurring_tasks/${safeId}`;
+  const recRef = doc(db, 'workspaces', PERMANENT_WORKSPACE_ID, 'recurring_tasks', safeId);
+
+  try {
+    if (isExisting) {
+      const payload = buildRecurringTaskPayload(normalizedTemplate, departments, false);
+      const updatePayload: Record<string, any> = { ...payload };
+      delete updatePayload.id;
+      delete updatePayload.workspaceId;
+      delete updatePayload.createdAt;
+      await updateDoc(recRef, updatePayload);
+    } else {
+      const payload = buildRecurringTaskPayload(normalizedTemplate, departments, true);
+      await setDoc(recRef, payload);
+    }
+    return normalizedTemplate;
+  } catch (error) {
+    handleFirestoreError(error, isExisting ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function toggleRecurringTaskActiveInFirestore(
+  recurringId: string,
+  isActive: boolean
+): Promise<void> {
+  const safeId = sanitizeFirestoreId(recurringId, 'rec');
+  const path = `workspaces/${PERMANENT_WORKSPACE_ID}/recurring_tasks/${safeId}`;
+  const recRef = doc(db, 'workspaces', PERMANENT_WORKSPACE_ID, 'recurring_tasks', safeId);
+
+  try {
+    await updateDoc(recRef, {
+      isActive: Boolean(isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteRecurringTaskFromFirestore(recurringId: string): Promise<void> {
+  const safeId = sanitizeFirestoreId(recurringId, 'rec');
+  const path = `workspaces/${PERMANENT_WORKSPACE_ID}/recurring_tasks/${safeId}`;
+  const recRef = doc(db, 'workspaces', PERMANENT_WORKSPACE_ID, 'recurring_tasks', safeId);
+
+  try {
+    await deleteDoc(recRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncRecurringTasksForMonthInFirestore(
+  templates: RecurringTaskTemplate[],
+  existingEvents: TaskEvent[],
+  departments: DepartmentItem[],
+  targetYearMonth: string,
+  options?: { includeInactiveIds?: string[] }
+): Promise<TaskEvent[]> {
+  if (!/^\d{4}-\d{2}$/.test(targetYearMonth)) return [];
+  const includeInactiveSet = new Set(options?.includeInactiveIds || []);
+  const candidates = templates.filter(
+    (t) => t.isActive || includeInactiveSet.has(t.id)
+  );
+  if (candidates.length === 0) return [];
+
+  await ensurePermanentWorkspace();
+  const existingIdSet = new Set(existingEvents.map((e) => e.id));
+  const createdTasks: TaskEvent[] = [];
+  const batch = writeBatch(db);
+  let hasBatchWrites = false;
+
+  for (const tmpl of candidates) {
+    const taskId = buildRecurringDeterministicTaskId(tmpl.id, targetYearMonth);
+    const taskRef = doc(db, 'workspaces', PERMANENT_WORKSPACE_ID, 'tasks', taskId);
+
+    if (!existingIdSet.has(taskId)) {
+      const serverSnap = await getDocFromServer(taskRef).catch(() => null);
+      if (!serverSnap?.exists()) {
+        const scheduledDate = buildRecurringTaskDateISO(targetYearMonth, tmpl.dayOfMonth);
+        const newTask: TaskEvent = {
+          id: taskId,
+          title: tmpl.title,
+          outline: tmpl.outline,
+          department: tmpl.department,
+          subtitle: tmpl.department,
+          description: tmpl.description
+            ? `${tmpl.description}\n\n[Task Rutin Setiap Tanggal ${tmpl.dayOfMonth}]`
+            : `Task rutin bulanan setiap tanggal ${tmpl.dayOfMonth}.`,
+          date: scheduledDate,
+          startTime: tmpl.startTime,
+          endTime: tmpl.endTime,
+          startHour: tmpl.startHour,
+          durationHours: tmpl.durationHours,
+          category: 'meetings',
+          colorTheme: tmpl.colorTheme,
+          attendees: [],
+          status: 'pending',
+        };
+        batch.set(taskRef, buildTaskPayload(newTask, departments, true));
+        createdTasks.push(newTask);
+        hasBatchWrites = true;
+      }
+    }
+
+    if (tmpl.lastGeneratedMonth !== targetYearMonth) {
+      const recRef = doc(
+        db,
+        'workspaces',
+        PERMANENT_WORKSPACE_ID,
+        'recurring_tasks',
+        sanitizeFirestoreId(tmpl.id, 'rec')
+      );
+      batch.update(recRef, {
+        lastGeneratedMonth: targetYearMonth,
+        updatedAt: serverTimestamp(),
+      });
+      hasBatchWrites = true;
+    }
+  }
+
+  if (!hasBatchWrites) return [];
+
+  const path = `workspaces/${PERMANENT_WORKSPACE_ID}/tasks`;
+  try {
+    await batch.commit();
+    return createdTasks;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

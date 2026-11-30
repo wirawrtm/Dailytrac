@@ -6,7 +6,8 @@ import {
   UserProfile,
   DepartmentItem,
   WorkOutline,
-  EventColorTheme
+  EventColorTheme,
+  RecurringTaskTemplate
 } from './types';
 import { 
   INITIAL_FILTERS, 
@@ -24,15 +25,17 @@ import { MonthlyScheduleView } from './components/MonthlyScheduleView';
 import { TaskBoardView } from './components/TaskBoardView';
 import { SettingsView } from './components/SettingsView';
 import { DatabaseView } from './components/DatabaseView';
+import { RecurringTasksView } from './components/RecurringTasksView';
 import { EventModal } from './components/EventModal';
 import { EventDetailDrawer } from './components/EventDetailDrawer';
 import { NotificationModal } from './components/NotificationModal';
 import { SettingsModal } from './components/SettingsModal';
-import { formatDateToISO } from './utils/dateUtils';
+import { formatDateToISO, parseISODate } from './utils/dateUtils';
 import {
   subscribeWorkspaceProfile,
   subscribeTasks,
   subscribeDepartments,
+  subscribeRecurringTasks,
   updateWorkspaceProfileInFirestore,
   saveTaskToFirestore,
   updateTaskStatusInFirestore,
@@ -41,6 +44,11 @@ import {
   saveDepartmentToFirestore,
   updateDepartmentAndTasksInFirestore,
   deleteDepartmentAndTasksFromFirestore,
+  saveRecurringTaskToFirestore,
+  toggleRecurringTaskActiveInFirestore,
+  deleteRecurringTaskFromFirestore,
+  syncRecurringTasksForMonthInFirestore,
+  buildRecurringDeterministicTaskId,
   resetWorkspaceDataInFirestore,
   sanitizeFirestoreId,
   deduplicateTasks,
@@ -76,6 +84,9 @@ export default function App() {
   const [events, setEvents] = useState<TaskEvent[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [departments, setDepartments] = useState<DepartmentItem[]>(DEFAULT_DEPARTMENTS);
+  const [recurringTasks, setRecurringTasks] = useState<RecurringTaskTemplate[]>([]);
+  const [isRecurringLoaded, setIsRecurringLoaded] = useState<boolean>(false);
+  const syncedRecurringKeysRef = useRef<Set<string>>(new Set());
 
   const [filters, setFilters] = useState<FilterState>(INITIAL_FILTERS);
 
@@ -118,6 +129,7 @@ export default function App() {
     let unsubWorkspace: (() => void) | undefined;
     let unsubTasks: (() => void) | undefined;
     let unsubDepts: (() => void) | undefined;
+    let unsubRecurring: (() => void) | undefined;
 
     let savedLocalEmail = CURRENT_USER.email;
     try {
@@ -172,6 +184,15 @@ export default function App() {
         },
         handleListenerError
       );
+      unsubRecurring = subscribeRecurringTasks(
+        (liveRecurring) => {
+          if (!cancelled) {
+            setRecurringTasks(liveRecurring);
+            setIsRecurringLoaded(true);
+          }
+        },
+        handleListenerError
+      );
     } catch (err: any) {
       handleListenerError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -193,8 +214,47 @@ export default function App() {
       unsubWorkspace?.();
       unsubTasks?.();
       unsubDepts?.();
+      unsubRecurring?.();
     };
   }, []);
+
+  // Auto-generate active monthly recurring tasks for the current month when not yet created
+  useEffect(() => {
+    if (isLoadingData || !isRecurringLoaded || recurringTasks.length === 0) return;
+
+    const currentYearMonth = formatDateToISO(new Date()).slice(0, 7);
+    const pendingTemplates = recurringTasks.filter((tmpl) => {
+      if (!tmpl.isActive) return false;
+      const syncKey = `${currentYearMonth}:${tmpl.id}`;
+      if (syncedRecurringKeysRef.current.has(syncKey)) return false;
+      if (tmpl.lastGeneratedMonth === currentYearMonth) return false;
+      const expectedTaskId = buildRecurringDeterministicTaskId(tmpl.id, currentYearMonth);
+      return !events.some((e) => e.id === expectedTaskId);
+    });
+
+    if (pendingTemplates.length === 0) return;
+
+    pendingTemplates.forEach((t) => {
+      syncedRecurringKeysRef.current.add(`${currentYearMonth}:${t.id}`);
+    });
+
+    syncRecurringTasksForMonthInFirestore(
+      pendingTemplates,
+      events,
+      departments,
+      currentYearMonth
+    )
+      .then((created) => {
+        if (created.length > 0) {
+          showToast(
+            `${created.length} task rutin bulanan otomatis dijadwalkan untuk bulan ini.`
+          );
+        }
+      })
+      .catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+  }, [isLoadingData, isRecurringLoaded, recurringTasks, events, departments]);
 
   useEffect(() => {
     try {
@@ -537,6 +597,97 @@ export default function App() {
     showToast(!isFullscreen ? 'Mode Fullscreen Bagian Dalam Aktif' : 'Frame Luar Dikembalikan');
   };
 
+  const handleSaveRecurringTask = (
+    template: RecurringTaskTemplate,
+    generateForCurrentMonth: boolean
+  ) => {
+    const safeId = sanitizeFirestoreId(template.id, 'rec');
+    const normalized: RecurringTaskTemplate = { ...template, id: safeId };
+    const exists = recurringTasks.some((t) => t.id === safeId);
+
+    setRecurringTasks((prev) =>
+      exists
+        ? prev.map((t) => (t.id === safeId ? normalized : t))
+        : [...prev, normalized].sort(
+            (a, b) => a.dayOfMonth - b.dayOfMonth || a.title.localeCompare(b.title)
+          )
+    );
+
+    saveRecurringTaskToFirestore(normalized, departments, exists)
+      .then(async (savedTmpl) => {
+        if (generateForCurrentMonth && savedTmpl.isActive) {
+          const targetYm = formatDateToISO(selectedDate).slice(0, 7);
+          syncedRecurringKeysRef.current.add(`${targetYm}:${savedTmpl.id}`);
+          await syncRecurringTasksForMonthInFirestore(
+            [savedTmpl],
+            events,
+            departments,
+            targetYm
+          );
+        }
+      })
+      .catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+
+    showToast(
+      `Task rutin "${normalized.title}" (setiap tanggal ${normalized.dayOfMonth}) berhasil disimpan!`
+    );
+  };
+
+  const handleToggleRecurringActive = (recurringId: string, nextActive: boolean) => {
+    setRecurringTasks((prev) =>
+      prev.map((t) => (t.id === recurringId ? { ...t, isActive: nextActive } : t))
+    );
+    toggleRecurringTaskActiveInFirestore(recurringId, nextActive).catch((err) => {
+      setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+    });
+    showToast(
+      nextActive ? 'Task rutin bulanan diaktifkan kembali.' : 'Task rutin bulanan dijeda.'
+    );
+  };
+
+  const handleDeleteRecurringTask = (recurringId: string) => {
+    setRecurringTasks((prev) => prev.filter((t) => t.id !== recurringId));
+    deleteRecurringTaskFromFirestore(recurringId).catch((err) => {
+      setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+    });
+    showToast('Task rutin bulanan berhasil dihapus.');
+  };
+
+  const handleGenerateRecurringForMonth = (
+    yearMonth: string,
+    onlyTemplate?: RecurringTaskTemplate
+  ) => {
+    const list = onlyTemplate ? [onlyTemplate] : recurringTasks;
+    list.forEach((t) => {
+      syncedRecurringKeysRef.current.add(`${yearMonth}:${t.id}`);
+    });
+
+    syncRecurringTasksForMonthInFirestore(list, events, departments, yearMonth, {
+      includeInactiveIds: onlyTemplate ? [onlyTemplate.id] : undefined,
+    })
+      .then((created) => {
+        if (created.length > 0) {
+          showToast(
+            `${created.length} task rutin berhasil dijadwalkan untuk ${yearMonth}.`
+          );
+        } else {
+          showToast(`Semua task rutin untuk ${yearMonth} sudah terjadwal.`);
+        }
+      })
+      .catch((err) => {
+        setFirestoreError(err instanceof Error ? err : new Error(String(err)));
+      });
+  };
+
+  const handleJumpToDate = (dateIso: string) => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) {
+      setSelectedDate(parseISODate(dateIso));
+      setViewMode('daily');
+    }
+  };
+
   // Prevent iOS Safari from scrolling the root window and triggering status-bar blur
   useEffect(() => {
     const preventWindowScroll = () => {
@@ -721,6 +872,20 @@ export default function App() {
                 onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
                 onChangeView={setViewMode}
                 onShowToast={showToast}
+              />
+            )}
+
+            {viewMode === 'recurring' && (
+              <RecurringTasksView
+                recurringTasks={recurringTasks}
+                events={events}
+                departments={departments}
+                selectedDate={selectedDate}
+                onSaveRecurringTask={handleSaveRecurringTask}
+                onToggleActive={handleToggleRecurringActive}
+                onDeleteRecurringTask={handleDeleteRecurringTask}
+                onGenerateForMonth={handleGenerateRecurringForMonth}
+                onJumpToDate={handleJumpToDate}
               />
             )}
 

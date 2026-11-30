@@ -13,7 +13,8 @@ import {
   Sparkles,
   ShoppingCart,
   BarChart3,
-  Settings
+  Settings,
+  Repeat
 } from 'lucide-react';
 import { FilterState, DepartmentItem, TaskEvent, WorkOutline, ViewMode } from '../types';
 import { DEFAULT_DEPARTMENTS, getEventOutline } from '../data/initialData';
@@ -274,12 +275,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
-      {/* 2. Database & Settings Menu below Mini Calendar */}
+      {/* 2. Recurring Tasks, Database & Settings Menu below Mini Calendar */}
       {onSelectView && (
         <div className="flex flex-col gap-1.5 pt-3 border-t border-slate-100 shrink-0">
           <span className="px-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
             Menu Lainnya
           </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectView('recurring');
+              if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                onClose?.();
+              }
+            }}
+            title="Task Rutin Bulanan"
+            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-xs font-bold transition-all cursor-pointer ${
+              currentView === 'recurring'
+                ? 'bg-[#38bdf8] text-white shadow-sm shadow-sky-500/20'
+                : 'text-slate-700 hover:bg-slate-100/80 hover:text-slate-900'
+            }`}
+          >
+            <Repeat className={`w-4 h-4 stroke-[2.2] shrink-0 ${currentView === 'recurring' ? 'text-white' : 'text-slate-400'}`} />
+            <span className="truncate">Task Rutin</span>
+          </button>
 
           <button
             type="button"

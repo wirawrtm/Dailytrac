@@ -212,6 +212,97 @@
         }
       },
       "required": ["id", "workspaceId", "name", "outline", "colorTheme", "dotColor", "createdAt", "updatedAt"]
+    },
+    "RecurringTask": {
+      "title": "RecurringTask",
+      "description": "A monthly recurring task template scheduled on a specific day of every month.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Sanitized document identifier for the recurring task template.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Parent workspace identifier ('primary').",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the recurring monthly task.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "outline": {
+          "type": "string",
+          "enum": ["Work", "Improvement", "Buy"],
+          "description": "Primary work outline category."
+        },
+        "department": {
+          "type": "string",
+          "description": "Department name associated with the recurring task.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional notes or agenda for the recurring task.",
+          "maxLength": 2000
+        },
+        "dayOfMonth": {
+          "type": "integer",
+          "description": "Day of every month (1-31) when this task runs."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Display start time string (HH:mm).",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "endTime": {
+          "type": "string",
+          "description": "Display end time string (HH:mm).",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "startHour": {
+          "type": "number",
+          "description": "Start hour on timeline (0-24)."
+        },
+        "durationHours": {
+          "type": "number",
+          "description": "Duration in hours (>0 to 24)."
+        },
+        "colorTheme": {
+          "type": "string",
+          "enum": ["purple", "indigo", "cyan", "peach", "pink", "emerald"],
+          "description": "Color theme token."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether monthly automatic generation is active."
+        },
+        "lastGeneratedMonth": {
+          "type": "string",
+          "description": "Most recent YYYY-MM month generated or empty string.",
+          "maxLength": 7
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when recurring task was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when recurring task was last updated."
+        }
+      },
+      "required": ["id", "workspaceId", "title", "outline", "department", "dayOfMonth", "startTime", "endTime", "startHour", "durationHours", "colorTheme", "isActive", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -226,6 +317,10 @@
     "/workspaces/{workspaceId}/departments/{deptId}": {
       "schema": { "$ref": "#/entities/Department" },
       "description": "Permanent workspace departments collection stored in Firestore."
+    },
+    "/workspaces/{workspaceId}/recurring_tasks/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringTask" },
+      "description": "Monthly recurring task templates stored in Firestore."
     }
   }
 }
