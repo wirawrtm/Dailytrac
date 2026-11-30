@@ -47,6 +47,19 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
             <Plus className="w-4 h-4 stroke-[2.75] text-white drop-shadow-xs transition-transform group-hover:rotate-90 duration-300" />
           </button>
 
+          {/* Desktop Task Board button (positioned below Create Task) */}
+          <button
+            onClick={() => onSelectView('tasks')}
+            title="Task Board"
+            className={`hidden md:flex w-9 h-9 rounded-2xl items-center justify-center bg-linear-30 from-[#3730a3] via-[#7c3aed] to-[#e879f9] text-white shadow-md shadow-violet-500/30 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0 ${
+              currentView === 'tasks'
+                ? 'shadow-lg shadow-violet-500/45 scale-105'
+                : 'opacity-95 hover:opacity-100'
+            }`}
+          >
+            <CheckSquare className="w-4 h-4 stroke-[2.2] drop-shadow-xs" />
+          </button>
+
           {/* Navigation Items (Calendar Group) */}
           <nav className="contents md:flex md:flex-col items-center md:gap-1.5">
             {/* Dashboard / Daily Calendar View */}
@@ -88,19 +101,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
               <CalendarDays className="w-4 h-4 stroke-[2]" />
             </button>
           </nav>
-
-          {/* Desktop-only separated Task Board button */}
-          <button
-            onClick={() => onSelectView('tasks')}
-            title="Task Board"
-            className={`hidden md:flex md:mt-2 w-9 h-9 rounded-2xl items-center justify-center bg-linear-30 from-[#3730a3] via-[#7c3aed] to-[#e879f9] text-white shadow-md shadow-violet-500/30 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0 ${
-              currentView === 'tasks'
-                ? 'shadow-lg shadow-violet-500/45 scale-105'
-                : 'opacity-95 hover:opacity-100'
-            }`}
-          >
-            <CheckSquare className="w-4 h-4 stroke-[2.2] drop-shadow-xs" />
-          </button>
         </div>
       </aside>
 
