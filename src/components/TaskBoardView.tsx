@@ -9,7 +9,8 @@ import {
   ChevronUp, 
   Building2, 
   Trash2,
-  Layers
+  Layers,
+  Repeat
 } from 'lucide-react';
 import { TaskEvent, DepartmentItem } from '../types';
 import { DEFAULT_DEPARTMENTS, getEventOutline } from '../data/initialData';
@@ -111,11 +112,21 @@ export const TaskBoardView: React.FC<TaskBoardViewProps> = ({
             <h4 className="text-sm sm:text-base font-bold text-white break-words whitespace-normal leading-snug tracking-tight">
               {titleText}
             </h4>
-            {(event.dueDate || event.date) && (
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-[10.5px] font-mono text-white/80">
-                  {event.dueDate || event.date}
-                </span>
+            {(event.dueDate || event.date || event.isRecurring) && (
+              <div className="flex items-center flex-wrap gap-1.5 mt-1">
+                {event.isRecurring && (
+                  <span className="inline-flex items-center gap-1 text-[9.5px] uppercase bg-white/25 px-2 py-0.5 rounded-full font-bold text-white">
+                    <Repeat className="w-2.5 h-2.5 stroke-[2.5]" />
+                    <span>Rutin</span>
+                  </span>
+                )}
+                {(event.dueDate || event.date) && (
+                  <span className="text-[10.5px] font-mono text-white/85">
+                    {event.dueDate && event.date && event.dueDate > event.date
+                      ? `${event.date} → ${event.dueDate}`
+                      : event.dueDate || event.date}
+                  </span>
+                )}
               </div>
             )}
           </div>

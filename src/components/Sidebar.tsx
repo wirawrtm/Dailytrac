@@ -41,6 +41,7 @@ interface SidebarProps {
   onResetFilters?: () => void;
   departments?: DepartmentItem[];
   events?: TaskEvent[];
+  calendarEvents?: TaskEvent[];
   recurringTasks?: RecurringTaskTemplate[];
   onClose?: () => void;
   currentView?: ViewMode;
@@ -55,6 +56,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onResetFilters,
   departments = DEFAULT_DEPARTMENTS,
   events = [],
+  calendarEvents,
   recurringTasks = [],
   onClose,
   currentView,
@@ -90,8 +92,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       formatDateToISO(viewDate).slice(0, 7),
       formatDateToISO(new Date(y, m + 1, 1)).slice(0, 7),
     ];
-    return expandRecurringTasksForMonths(recurringTasks, events, months);
-  }, [recurringTasks, events, viewDate]);
+    return expandRecurringTasksForMonths(recurringTasks, calendarEvents ?? events, months);
+  }, [recurringTasks, calendarEvents, events, viewDate]);
 
   const hasAnyFilterActive = Object.values(filters).some(Boolean);
 

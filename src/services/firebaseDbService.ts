@@ -784,23 +784,25 @@ export function buildRecurringDeterministicTaskId(recurringId: string, yearMonth
   return sanitizeFirestoreId(`rec-${safeRecId}-${safeYm}`, 'rec');
 }
 
+const RECURRING_TASK_ID_PATTERN = /^(rec-.+)-(\d{4}-\d{2})$/;
+
 export function expandRecurringTasksForMonths(
   templates: RecurringTaskTemplate[],
   existingEvents: TaskEvent[],
   yearMonths: string[],
   dismissedIds?: Set<string>
 ): TaskEvent[] {
-  if (templates.length === 0) return existingEvents;
-
   const uniqueMonths = Array.from(
     new Set(yearMonths.filter((ym) => /^\d{4}-\d{2}$/.test(ym)))
   );
-  if (uniqueMonths.length === 0) return existingEvents;
 
-  // Map deterministic IDs back to their template so already-materialized tasks get the recurring badge
+  // Map template prefixes (`rec-<safeRecId>`) and deterministic IDs back to templates across all months
+  const templateByPrefix = new Map<string, RecurringTaskTemplate>();
   const templateByDeterministicId = new Map<string, RecurringTaskTemplate>();
-  for (const ym of uniqueMonths) {
-    for (const tmpl of templates) {
+  for (const tmpl of templates) {
+    const safeRecId = sanitizeFirestoreId(tmpl.id, 'rec');
+    templateByPrefix.set(`rec-${safeRecId}`, tmpl);
+    for (const ym of uniqueMonths) {
       templateByDeterministicId.set(
         buildRecurringDeterministicTaskId(tmpl.id, ym),
         tmpl
@@ -811,7 +813,10 @@ export function expandRecurringTasksForMonths(
   const existingIdSet = new Set<string>();
   const annotatedExisting = existingEvents.map((ev) => {
     existingIdSet.add(ev.id);
-    const matchedTmpl = templateByDeterministicId.get(ev.id);
+    const idMatch = RECURRING_TASK_ID_PATTERN.exec(ev.id);
+    const matchedTmpl =
+      templateByDeterministicId.get(ev.id) ||
+      (idMatch ? templateByPrefix.get(idMatch[1]) : undefined);
     if (matchedTmpl) {
       return {
         ...ev,
@@ -824,6 +829,10 @@ export function expandRecurringTasksForMonths(
     }
     return ev;
   });
+
+  if (templates.length === 0 || uniqueMonths.length === 0) {
+    return annotatedExisting;
+  }
 
   const projected: TaskEvent[] = [];
   for (const ym of uniqueMonths) {
@@ -870,6 +879,77 @@ export function expandRecurringTasksForMonths(
 
   if (projected.length === 0) return annotatedExisting;
   return deduplicateTasks([...annotatedExisting, ...projected]);
+}
+
+export function collapseRecurringTasksForBoard(
+  templates: RecurringTaskTemplate[],
+  existingEvents: TaskEvent[],
+  currentYearMonth: string,
+  dismissedIds?: Set<string>
+): TaskEvent[] {
+  const expanded = expandRecurringTasksForMonths(
+    templates,
+    existingEvents,
+    [currentYearMonth],
+    dismissedIds
+  );
+
+  const getRecurringGroupKey = (ev: TaskEvent): string | null => {
+    if (ev.recurringTemplateId) return `tmpl:${ev.recurringTemplateId}`;
+    const idMatch = RECURRING_TASK_ID_PATTERN.exec(ev.id);
+    if (idMatch) return `prefix:${idMatch[1]}`;
+    return null;
+  };
+
+  const getEventYearMonth = (ev: TaskEvent): string => {
+    const idMatch = RECURRING_TASK_ID_PATTERN.exec(ev.id);
+    if (idMatch) return idMatch[2];
+    return (ev.date || '').slice(0, 7);
+  };
+
+  // Show only one card per recurring task (preferring currentYearMonth, else latest date)
+  const chosenByGroup = new Map<string, TaskEvent>();
+  for (const ev of expanded) {
+    const groupKey = getRecurringGroupKey(ev);
+    if (!groupKey) continue;
+
+    const currentChosen = chosenByGroup.get(groupKey);
+    if (!currentChosen) {
+      chosenByGroup.set(groupKey, ev);
+      continue;
+    }
+
+    const evYm = getEventYearMonth(ev);
+    const chosenYm = getEventYearMonth(currentChosen);
+    const evIsCurrent = evYm === currentYearMonth;
+    const chosenIsCurrent = chosenYm === currentYearMonth;
+
+    if (evIsCurrent && !chosenIsCurrent) {
+      chosenByGroup.set(groupKey, ev);
+    } else if (evIsCurrent === chosenIsCurrent) {
+      if ((ev.date || '') > (currentChosen.date || '')) {
+        chosenByGroup.set(groupKey, ev);
+      }
+    }
+  }
+
+  const emittedGroups = new Set<string>();
+  const result: TaskEvent[] = [];
+  for (const ev of expanded) {
+    const groupKey = getRecurringGroupKey(ev);
+    if (!groupKey) {
+      result.push(ev);
+      continue;
+    }
+    if (emittedGroups.has(groupKey)) continue;
+    const chosen = chosenByGroup.get(groupKey);
+    if (chosen) {
+      emittedGroups.add(groupKey);
+      result.push(chosen);
+    }
+  }
+
+  return result;
 }
 
 function buildRecurringTaskPayload(

@@ -50,6 +50,7 @@ import {
   syncRecurringTasksForMonthInFirestore,
   buildRecurringDeterministicTaskId,
   expandRecurringTasksForMonths,
+  collapseRecurringTasksForBoard,
   resetWorkspaceDataInFirestore,
   sanitizeFirestoreId,
   deduplicateTasks,
@@ -290,10 +291,10 @@ export default function App() {
   const boardEvents = useMemo(() => {
     const currentYearMonth = formatDateToISO(new Date()).slice(0, 7);
     const dismissedSet = new Set(dismissedRecurringTaskIds);
-    return expandRecurringTasksForMonths(
+    return collapseRecurringTasksForBoard(
       recurringTasks,
       events,
-      [currentYearMonth],
+      currentYearMonth,
       dismissedSet
     );
   }, [recurringTasks, events, dismissedRecurringTaskIds]);
@@ -908,6 +909,7 @@ export default function App() {
                 onResetFilters={handleResetFilters}
                 departments={departments}
                 events={boardEvents}
+                calendarEvents={events}
                 recurringTasks={recurringTasks}
                 onClose={() => setIsSidebarOpen(false)}
                 currentView={viewMode}
