@@ -80,7 +80,7 @@ export const WeeklyScheduleView: React.FC<WeeklyScheduleViewProps> = ({
     <div className="flex-1 flex flex-col min-w-0 md:min-h-0 bg-white max-md:overflow-visible md:overflow-hidden select-none relative md:h-full">
       
       {/* 1. TOP WEEKLY SELECTOR BAR */}
-      <div className="px-3.5 sm:px-4 xl:px-6 py-1 sm:py-1.5 bg-slate-50/90 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0 relative z-10">
+      <div className="px-3.5 sm:px-4 xl:px-6 py-1 sm:py-1.5 bg-slate-50/90 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0 relative z-20">
         <div className="flex items-center gap-2.5 w-full min-w-0">
           <div ref={calendarPickerRef} className="relative hidden sm:flex items-center pr-3 border-r border-slate-200 shrink-0">
             <div

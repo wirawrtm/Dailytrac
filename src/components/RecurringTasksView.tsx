@@ -288,67 +288,49 @@ export const RecurringTasksView: React.FC<RecurringTasksViewProps> = ({
 
       {/* Main Content */}
       <div className="p-4 sm:p-6 md:p-8 flex-1 max-w-6xl w-full mx-auto flex flex-col gap-5">
-        {/* Summary Stats + Target Month Picker */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                Total Rutinitas
-              </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">
-                {recurringTasks.length} Task
-              </h3>
-            </div>
-            <div className="w-9 h-9 rounded-xl bg-sky-50 flex items-center justify-center text-[#0ea5e9]">
-              <Repeat className="w-4.5 h-4.5" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                Status Aktif
-              </p>
-              <h3 className="text-xl font-bold text-emerald-700 mt-0.5">
-                {activeCount} Aktif
-                {pausedCount > 0 ? (
-                  <span className="text-xs font-medium text-slate-400 ml-1.5">
-                    ({pausedCount} jeda)
+        {/* Summary Card (Single Card) */}
+        <div className="w-full">
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center text-[#0ea5e9] shrink-0">
+                <Repeat className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Total Rutinitas
+                </p>
+                <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-0.5">
+                  <h3 className="text-xl font-bold text-slate-900 mr-1">
+                    {recurringTasks.length} Task
+                  </h3>
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                    {activeCount} Aktif
                   </span>
-                ) : null}
-              </h3>
+                  {pausedCount > 0 && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                      {pausedCount} Jeda
+                    </span>
+                  )}
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">
+                    {generatedThisMonthCount}/{recurringTasks.length} Terjadwal ({targetMonthLabel})
+                  </span>
+                </div>
+              </div>
             </div>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
-              <PlayCircle className="w-4.5 h-4.5" />
-            </div>
-          </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                Terjadwal ({targetMonthLabel})
-              </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">
-                {generatedThisMonthCount} / {recurringTasks.length}
-              </h3>
+            <div className="flex flex-col gap-1 sm:w-48 shrink-0">
+              <label className="text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider">
+                Cek / Terapkan Bulan
+              </label>
+              <input
+                type="month"
+                value={targetMonth}
+                onChange={(e) => {
+                  if (e.target.value) setTargetMonth(e.target.value);
+                }}
+                className="w-full px-3 py-1.5 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#38bdf8]/25 focus:border-[#38bdf8]"
+              />
             </div>
-            <div className="w-9 h-9 rounded-xl bg-violet-50 flex items-center justify-center text-violet-600">
-              <Calendar className="w-4.5 h-4.5" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs flex flex-col justify-center gap-1">
-            <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              Cek / Terapkan Bulan
-            </label>
-            <input
-              type="month"
-              value={targetMonth}
-              onChange={(e) => {
-                if (e.target.value) setTargetMonth(e.target.value);
-              }}
-              className="w-full px-2.5 py-1.5 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#38bdf8]/25 focus:border-[#38bdf8]"
-            />
           </div>
         </div>
 
