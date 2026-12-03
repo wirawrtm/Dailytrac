@@ -48,57 +48,73 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
           <button
             onClick={() => onSelectView('tasks')}
             title="Task Board"
-            className={`hidden md:flex w-9 h-9 rounded-2xl items-center justify-center bg-linear-30 from-[#3730a3] via-[#7c3aed] to-[#e879f9] text-white shadow-md shadow-violet-500/30 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0 ${
+            className={`hidden md:flex rounded-2xl items-center justify-center bg-linear-30 from-[#3730a3] via-[#7c3aed] to-[#e879f9] text-white transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer shrink-0 ${
               currentView === 'tasks'
-                ? 'shadow-lg shadow-violet-500/45 scale-105'
-                : 'opacity-95 hover:opacity-100'
+                ? 'w-11 h-11 shadow-lg shadow-violet-500/45'
+                : 'w-9 h-9 shadow-md shadow-violet-500/30 opacity-95 hover:opacity-100'
             }`}
           >
-            <CheckSquare className="w-4 h-4 stroke-[2.2] drop-shadow-xs" />
+            <CheckSquare
+              className={`drop-shadow-xs transition-all duration-200 ${
+                currentView === 'tasks' ? 'w-5 h-5 stroke-[2.3]' : 'w-4 h-4 stroke-[2.2]'
+              }`}
+            />
           </button>
 
           {/* Separator below Task Board */}
           <div className="hidden md:block w-6 h-[1.5px] rounded-full bg-slate-300/75 my-1 shrink-0" />
 
           {/* Navigation Items (Calendar Group) */}
-          <nav className="contents md:flex md:flex-col items-center md:gap-1.5">
+          <nav className="contents md:flex md:flex-col items-center md:gap-2">
             {/* Dashboard / Daily Calendar View */}
             <button
               onClick={() => onSelectView('daily')}
               title="Daily Schedule"
-              className={`w-8 h-8 md:w-9 md:h-9 rounded-full md:rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${
+              className={`rounded-full md:rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${
                 currentView === 'daily'
-                  ? 'bg-linear-30 from-[#1d4ed8] via-[#0ea5e9] to-[#67e8f9] text-white shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
+                  ? 'w-11 h-11 bg-linear-30 from-[#1d4ed8] via-[#0ea5e9] to-[#67e8f9] text-white shadow-md shadow-sky-500/35 font-semibold'
+                  : 'w-8 h-8 md:w-9 md:h-9 text-slate-600 hover:text-slate-900 hover:bg-white/40'
               }`}
             >
-              <LayoutDashboard className="w-4 h-4 stroke-[2]" />
+              <LayoutDashboard
+                className={`transition-all duration-200 ${
+                  currentView === 'daily' ? 'w-5 h-5 stroke-[2.3]' : 'w-4 h-4 stroke-[2]'
+                }`}
+              />
             </button>
 
             {/* Weekly Timeline */}
             <button
               onClick={() => onSelectView('weekly')}
               title="Weekly Timeline"
-              className={`w-8 h-8 md:w-9 md:h-9 rounded-full md:rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${
+              className={`rounded-full md:rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${
                 currentView === 'weekly'
-                  ? 'bg-linear-30 from-[#1d4ed8] via-[#0ea5e9] to-[#67e8f9] text-white shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
+                  ? 'w-11 h-11 bg-linear-30 from-[#1d4ed8] via-[#0ea5e9] to-[#67e8f9] text-white shadow-md shadow-sky-500/35 font-semibold'
+                  : 'w-8 h-8 md:w-9 md:h-9 text-slate-600 hover:text-slate-900 hover:bg-white/40'
               }`}
             >
-              <Clock className="w-4 h-4 stroke-[2]" />
+              <Clock
+                className={`transition-all duration-200 ${
+                  currentView === 'weekly' ? 'w-5 h-5 stroke-[2.3]' : 'w-4 h-4 stroke-[2]'
+                }`}
+              />
             </button>
 
             {/* Monthly Calendar */}
             <button
               onClick={() => onSelectView('monthly')}
               title="Monthly Calendar"
-              className={`w-8 h-8 md:w-9 md:h-9 rounded-full md:rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${
+              className={`rounded-full md:rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0 ${
                 currentView === 'monthly'
-                  ? 'bg-linear-30 from-[#1d4ed8] via-[#0ea5e9] to-[#67e8f9] text-white shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
+                  ? 'w-11 h-11 bg-linear-30 from-[#1d4ed8] via-[#0ea5e9] to-[#67e8f9] text-white shadow-md shadow-sky-500/35 font-semibold'
+                  : 'w-8 h-8 md:w-9 md:h-9 text-slate-600 hover:text-slate-900 hover:bg-white/40'
               }`}
             >
-              <CalendarDays className="w-4 h-4 stroke-[2]" />
+              <CalendarDays
+                className={`transition-all duration-200 ${
+                  currentView === 'monthly' ? 'w-5 h-5 stroke-[2.3]' : 'w-4 h-4 stroke-[2]'
+                }`}
+              />
             </button>
           </nav>
         </div>
